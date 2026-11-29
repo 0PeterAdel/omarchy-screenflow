@@ -2,6 +2,20 @@
 
 A native, cinematic music overlay for the Omarchy shell. Built with QML, Quickshell and MPRIS. Independent project; not affiliated with Omarchy, ScreenPlayer or music providers.
 
+<!-- screenflow-gallery:start -->
+![ScreenFlow on Omarchy — centered clock and cinematic music overlay](docs/screenshots/centered-clock.webp)
+
+## Screenshots
+
+| Classic layout | Sunset cover flow |
+| :---: | :---: |
+| [![Classic music rail](docs/screenshots/classic-layout.webp)](docs/screenshots/classic-layout.webp) | [![Sunset desktop](docs/screenshots/sunset-coverflow.webp)](docs/screenshots/sunset-coverflow.webp) |
+| **Compact layout** | **Overlay above active applications** |
+| [![Compact widgets](docs/screenshots/compact-layout.webp)](docs/screenshots/compact-layout.webp) | [![ScreenFlow above terminals](docs/screenshots/desktop-overlay.webp)](docs/screenshots/desktop-overlay.webp) |
+
+*Screenshots show ScreenFlow in use. Wallpapers and album artwork belong to their respective rights holders and are not bundled with the plugin runtime.*
+<!-- screenflow-gallery:end -->
+
 ## Status
 
 Experimental 0.1.0 plugin. Uses the official overlay manifest and the existing Omarchy shell process; no second Quickshell instance is required. Tested on the developer's Omarchy installation; other versions and fresh installs need validation.
@@ -78,4 +92,4 @@ hl.layer_rule({ match = { namespace = "^screenflow-glass$" }, blur = true, ignor
 
 ## Privacy and limitations
 
-No telemetry. Artwork requests go to the artwork host and are cached locally. Provider support varies by MPRIS capabilities and upstream Sonora authentication. No claim of full Spotify/Apple Music library access or true optical refraction. No third-party artwork, wallpaper, or proprietary source is included.
+No telemetry. Artwork requests go to the artwork host and are cached locally. Provider support varies by MPRIS capabilities and upstream Sonora authentication. No claim of full Spotify/Apple Music library access or true optical refraction. No third-party artwork, wallpaper, or proprietary source is bundled with the plugin runtime. Documentation screenshots depict third-party artwork and wallpapers.
