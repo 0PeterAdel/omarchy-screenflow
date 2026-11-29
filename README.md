@@ -6,14 +6,39 @@ A native, cinematic music overlay for the Omarchy shell. Built with QML, Quicksh
 
 Experimental 0.1.0 plugin. Uses the official overlay manifest and the existing Omarchy shell process; no second Quickshell instance is required. Tested on the developer's Omarchy installation; other versions and fresh installs need validation.
 
-## Install
+## Quick start
 
-Requires Omarchy with its shell plugin system, Python 3, python-pillow, curl, and optionally pipewire-pulse's compatible parec tool (typically libpulse). For this private development repository, GitHub authentication and access are required.
+### 1. Install Sonora first
 
-```sh
+For the full ScreenFlow experience (music search, queue, lyrics and provider selection), install [Sonora](https://sonorahq.org/) before installing the plugin.
+
+**[Download Sonora for Linux — official releases](https://github.com/sonorahq/sonora/releases/latest)** · [Source code](https://github.com/sonorahq/sonora)
+
+On Omarchy / Arch Linux, install the prebuilt AUR package if Sonora is not already available:
+
+```bash
+if ! command -v sonora >/dev/null 2>&1; then
+  yay -S --needed sonora-bin
+fi
+```
+
+Launch Sonora and configure your preferred music provider. If using an AppImage instead, follow the optional Sonora configuration below.
+
+### 2. Install ScreenFlow
+
+Requires Omarchy with its shell plugin system, Python 3, python-pillow, curl, and optionally pipewire-pulse's compatible parec tool (typically libpulse). Install missing dependencies with your package manager. This private development repository requires GitHub authentication and access.
+
+```bash
 omarchy plugin add https://github.com/0PeterAdel/omarchy-screenflow.git --enable
+```
+
+### 3. Open ScreenFlow
+
+```bash
 omarchy-shell shell toggle io.github.0peteradel.screenflow
 ```
+
+Sonora is optional for basic MPRIS control of external media players, but recommended for the integrated experience.
 
 Add a free shortcut in your user Hyprland bindings, e.g.:
 ```lua
@@ -31,7 +56,14 @@ Do not duplicate an existing binding. Reload Hyprland. Disable with `omarchy plu
 
 ## Optional Sonora
 
-Install Sonora separately from https://github.com/sonorahq/sonora/releases and launch it. The plugin uses the sonora executable on PATH or a user-configured executable path. Write the absolute path to your trusted Sonora executable or extracted AppRun (one line) in `~/.config/screenflow/sonora-path`. No binary, account, cookies or credentials are bundled. The original engine is GPL-3.0-or-later; see upstream source and notices. ScreenFlow is GPL-3.0.
+If you prefer an AppImage, download it from the [official Sonora releases](https://github.com/sonorahq/sonora/releases/latest), make it executable, and launch it. The plugin uses the sonora executable on PATH or a user-configured executable path. Write the absolute path to your trusted Sonora executable or extracted AppRun (one line) in `~/.config/screenflow/sonora-path`:
+
+```bash
+mkdir -p ~/.config/screenflow
+printf '%s\n' '/absolute/path/to/sonora.AppImage' > ~/.config/screenflow/sonora-path
+```
+
+Replace the example path with the actual executable path. No binary, account, cookies or credentials are bundled. The original engine is GPL-3.0-or-later; see upstream source and notices. ScreenFlow is GPL-3.0.
 
 ## Optional Firefox queue bridge
 
