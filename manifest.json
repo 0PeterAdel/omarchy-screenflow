@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.0peteradel.screenflow",
+  "name": "ScreenFlow",
+  "version": "0.1.0",
+  "author": "Peter Adel",
+  "description": "Cinematic music overlay with MPRIS, cover flow and customizable widgets",
+  "kinds": [
+    "overlay"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "overlay": "ScreenFlow.qml"
+  }
+}

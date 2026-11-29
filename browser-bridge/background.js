@@ -1,0 +1,1 @@
+browser.runtime.onMessage.addListener((m,s)=>{if(!s.url||!s.url.startsWith("https://music.youtube.com/")||m.type!=="queue")return;return browser.runtime.sendNativeMessage("screenflow_queue",m).catch(()=>({}));});

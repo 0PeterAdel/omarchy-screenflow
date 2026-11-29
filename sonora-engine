@@ -1,0 +1,14 @@
+#!/usr/bin/bash
+set -eu
+config="${XDG_CONFIG_HOME:-$HOME/.config}/screenflow/sonora-path"
+engine=""
+if [[ -r "$config" ]]; then IFS= read -r engine < "$config" || true; fi
+if [[ -z "$engine" ]]; then engine="$(command -v sonora || true)"; fi
+if [[ -z "$engine" || ! -x "$engine" ]]; then
+  case "$*" in
+    "--json providers") printf '[]\n'; exit 0;;
+    "--json queue") printf '{"current":null,"upcoming":[]}\n'; exit 0;;
+    *) printf 'Optional Sonora engine not configured. See README.\n' >&2; exit 1;;
+  esac
+fi
+exec "$engine" "$@"
