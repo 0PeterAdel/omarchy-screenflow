@@ -4,7 +4,7 @@
   "name": "ScreenFlow",
   "version": "0.1.0",
   "author": "Peter Adel",
-  "description": "Cinematic music overlay with MPRIS, cover flow and customizable widgets",
+  "description": "Cinematic music overlay with automatic desktop and browser media control, animated album covers, adaptive colors and customizable floating glass widgets. Optional Sonora integration adds music search and queues.",
   "kinds": [
     "overlay"
   ],
