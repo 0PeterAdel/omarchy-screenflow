@@ -1,9 +1,9 @@
 # ScreenFlow for Omarchy
 
-A native, cinematic music overlay for the Omarchy shell. Built with QML, Quickshell and MPRIS. Independent project; not affiliated with Omarchy, ScreenPlayer or music providers.
+Turn your desktop into a cinematic music experience: floating frosted-glass widgets, animated album art, adaptive colors, and automatic media control. Built natively for the Omarchy shell with QML, Quickshell and MPRIS. Independent project; not affiliated with Omarchy, ScreenPlayer or music providers.
 
 <!-- screenflow-gallery:start -->
-![ScreenFlow on Omarchy — centered clock and cinematic music overlay](docs/screenshots/centered-clock.webp)
+![ScreenFlow on Omarchy — centered clock and cinematic music overlay](preview.webp)
 
 ## Screenshots
 
@@ -20,15 +20,27 @@ A native, cinematic music overlay for the Omarchy shell. Built with QML, Quicksh
 
 Experimental 0.1.0 plugin. Uses the official overlay manifest and the existing Omarchy shell process; no second Quickshell instance is required. Tested on the developer's Omarchy installation; other versions and fresh installs need validation.
 
-## Quick start
+## Quick start — one-command install
 
-### 1. Install Sonora first
+ScreenFlow's core MPRIS media controls work with compatible desktop applications and browser media sessions without a separate music engine. Sonora is optional for integrated search, queues and provider selection.
 
-For the full ScreenFlow experience (music search, queue, lyrics and provider selection), install [Sonora](https://sonorahq.org/) before installing the plugin.
+```bash
+omarchy plugin add https://github.com/0PeterAdel/omarchy-screenflow.git --enable
+```
+
+Open the overlay:
+
+```bash
+omarchy-shell shell toggle io.github.0peteradel.screenflow
+```
+
+Start music in a compatible player or browser tab. Automatic mode follows the active MPRIS session. No additional setup script, browser extension or automatic package installation is required for basic media controls.
+
+### Optional: Sonora for integrated music search and playback
 
 **[Download Sonora for Linux — official releases](https://github.com/sonorahq/sonora/releases/latest)** · [Source code](https://github.com/sonorahq/sonora)
 
-On Omarchy / Arch Linux, install the prebuilt AUR package if Sonora is not already available:
+For the full experience, install Sonora if it is not already available:
 
 ```bash
 if ! command -v sonora >/dev/null 2>&1; then
@@ -36,29 +48,26 @@ if ! command -v sonora >/dev/null 2>&1; then
 fi
 ```
 
-Launch Sonora and configure your preferred music provider. If using an AppImage instead, follow the optional Sonora configuration below.
+Launch Sonora and configure your preferred music provider. If using an AppImage, follow the optional Sonora configuration below.
 
-### 2. Install ScreenFlow
+### Dependencies
 
-Requires Omarchy with its shell plugin system, Python 3, python-pillow, curl, and optionally pipewire-pulse's compatible parec tool (typically libpulse). Install missing dependencies with your package manager. This private development repository requires GitHub authentication and access.
-
-```bash
-omarchy plugin add https://github.com/0PeterAdel/omarchy-screenflow.git --enable
-```
-
-### 3. Open ScreenFlow
-
-```bash
-omarchy-shell shell toggle io.github.0peteradel.screenflow
-```
-
-Sonora is optional for basic MPRIS control of external media players, but recommended for the integrated experience.
+The native overlay uses Omarchy's existing Quickshell runtime and MPRIS. Python 3 and curl support the artwork cache and optional browser bridge. Pillow (python-pillow) is used for automatic album colors. The compatible parec utility (libpulse) enables optional audio-reactive edge lighting. These helpers do not install packages automatically.
 
 Add a free shortcut in your user Hyprland bindings, e.g.:
 ```lua
 o.bind("SUPER + M", "ScreenFlow", "omarchy-shell shell toggle io.github.0peteradel.screenflow")
 ```
-Do not duplicate an existing binding. Reload Hyprland. Disable with `omarchy plugin disable io.github.0peteradel.screenflow` and remove the user keybind if desired.
+Do not duplicate an existing binding. Reload Hyprland.
+
+## Removal
+
+```bash
+omarchy plugin disable io.github.0peteradel.screenflow
+omarchy plugin remove io.github.0peteradel.screenflow
+```
+
+Remove the optional user keybind or browser bridge registration if you added them. The plugin does not install system packages or modify compositor configuration automatically.
 
 ## Features
 
