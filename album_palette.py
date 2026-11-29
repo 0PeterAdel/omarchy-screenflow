@@ -2,7 +2,11 @@
 import colorsys, json, sys, math
 from pathlib import Path
 from urllib.parse import urlparse, unquote
-from PIL import Image
+try:
+    from PIL import Image
+except ImportError:
+    print("#65a8ff")
+    sys.exit(0)
 from artwork_cache import get
 Image.MAX_IMAGE_PIXELS=20000000
 DEFAULT='#65a8ff'

@@ -4,6 +4,10 @@ config="${XDG_CONFIG_HOME:-$HOME/.config}/screenflow/sonora-path"
 engine=""
 if [[ -r "$config" ]]; then IFS= read -r engine < "$config" || true; fi
 if [[ -z "$engine" ]]; then engine="$(command -v sonora || true)"; fi
+if [[ "${1:-}" == "--available" ]]; then
+  [[ -n "$engine" && -x "$engine" ]] && echo true || echo false
+  exit 0
+fi
 if [[ -z "$engine" || ! -x "$engine" ]]; then
   case "$*" in
     "--json providers") printf '[]\n'; exit 0;;
