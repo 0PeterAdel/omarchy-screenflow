@@ -12,4 +12,4 @@ if target.exists():
     if old!=data:
         raise SystemExit('Existing native host differs; back it up manually before replacing it.')
 target.write_text(json.dumps(data,indent=2)+'\n')
-print('Load this manifest in Firefox about:debugging:',base/'browser-bridge/manifest.json')
+print('Load this manifest in Firefox about:debugging:',base/'browser-bridge/extension/manifest.json')

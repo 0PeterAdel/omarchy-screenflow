@@ -90,7 +90,7 @@ Replace the example path with the actual executable path. No binary, account, co
 
 ## Optional Firefox queue bridge
 
-Run `python3 ~/.config/omarchy/plugins/io.github.0peteradel.screenflow/setup-browser.py`, then load the browser-bridge/manifest.json from that folder using Firefox about:debugging > This Firefox > Load Temporary Add-on. Refresh YouTube Music. This unsigned extension is temporary. It reads visible YouTube Music queue metadata and accepts guarded row-selection messages through a local native host. It does not read cookies or transmit data to a server. Full live queue is not verified yet. MPRIS alone only guarantees current-track metadata.
+Run `python3 ~/.config/omarchy/plugins/io.github.0peteradel.screenflow/setup-browser.py`, then load the browser-bridge/extension/manifest.json from that folder using Firefox about:debugging > This Firefox > Load Temporary Add-on. Refresh YouTube Music. This unsigned extension is temporary. It reads visible YouTube Music queue metadata and accepts guarded row-selection messages through a local native host. It does not read cookies or transmit data to a server. Full live queue is not verified yet. MPRIS alone only guarantees current-track metadata.
 
 ## Frosted glass
 
