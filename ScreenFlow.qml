@@ -174,7 +174,7 @@ Item {
  property string libraryAdapter:decodeURIComponent(Qt.resolvedUrl("sonora_library.py").toString().replace(/^file:\/\//,""))
  function refreshCurrent(){if(engineReady&&!webActive&&!currentProbe.running&&!favoritePending)currentProbe.running=true}
  function toggleFavorite(){
-   if(!favoriteKnown||favoritePending||cmd.running)return
+   if(!favoriteKnown||favoritePending||cmd.running||currentProbe.running)return
    favoriteProc.command=["/usr/bin/python3",libraryAdapter,"favorite",String(currentState.track.id),String(currentState.provider),currentState.liked?"off":"on"]
    favoriteProc.running=true
  }
@@ -323,7 +323,7 @@ Item {
  onExited:(code,status)=>{
  if(code===3){root.engineReady=false;root.message="Sonora stopped. Checking connection...";root.refreshEngine();return}
  if(code!==0){root.message=err.text.trim()||out.text.trim()||"Engine unavailable";return}
- try{let v=JSON.parse(out.text);if(root.operation==="providers"){root.providers=v;root.message="Choose a source or search";if(root.homeMode||(!root.webActive&&!root.queueData.current&&!root.queueData.upcoming.length&&!root.hits.length)){root.homeMode=true;Qt.callLater(root.loadHome)}}else if(root.operation==="search"){root.homeMode=false;root.searchMode=true;root.hits=v;root.message=v.length+" results"}else{root.message="Done"}}catch(e){root.message=out.text.trim()||"Done"}
+ try{let v=JSON.parse(out.text);if(root.operation==="providers"){root.providers=v;root.message="Choose a source or search";if(root.homeMode||(!root.webActive&&(!root.player||!root.player.trackTitle)&&!root.queueData.current&&!root.queueData.upcoming.length&&!root.hits.length)){root.homeMode=true;Qt.callLater(root.loadHome)}}else if(root.operation==="search"){root.homeMode=false;root.searchMode=true;root.hits=v;root.message=v.length+" results"}else{root.message="Done"}}catch(e){root.message=out.text.trim()||"Done"}
  if(root.operation==="provider"){root.hits=[];root.homeMode=true;root.searchMode=false;root.homeData=({provider:"",suggested:[],recent:[],playlists:[]});root.homeRetries=0;root.selected=0;Qt.callLater(()=>root.run(["providers"]))}
  if(root.operation==="play"){root.homeMode=false;root.searchMode=false;root.selected=0;Qt.callLater(root.refreshCurrent)}
  }
@@ -521,7 +521,7 @@ Item {
  Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;text:"↻";hint:root.homeMode?"Refresh library":"Refresh Sonora queue";enabled:root.engineReady&&!root.webActive;onClicked:{if(root.homeMode){root.homeRetries=0;root.loadHome()}else if(!qp.running)qp.running=true}}
  }
  RowLayout{visible:root.homeMode&&!root.webActive;Layout.fillWidth:true;spacing:2*stage.u
- Repeater{model:[{k:"suggested",t:"For you"},{k:"playlists",t:"Playlists"},{k:"recent",t:"Recent"}]
+ Repeater{model:[{k:"suggested",t:"Suggested"},{k:"playlists",t:"Playlists"},{k:"recent",t:"Recent"}]
  delegate:Tool{required property var modelData;Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:24*stage.u;text:modelData.t;textTone:root.homeSection===modelData.k?root.edgeColor:"#c3ffffff";onClicked:root.chooseHomeSection(modelData.k)}}
  }
  ListView{id:list;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:3*stage.u;model:root.tracks
@@ -653,7 +653,7 @@ Item {
  background:Rectangle{x:seek.leftPadding;y:seek.height/2-1;width:seek.availableWidth;height:2;color:"#55ffffff";Rectangle{width:seek.visualPosition*parent.width;height:2;color:root.edgeColor}}
  handle:Rectangle{width:5;height:5;opacity:seek.hovered||seek.pressed?1:0;radius:3;x:seek.leftPadding+seek.visualPosition*(seek.availableWidth-width);y:seek.height/2-height/2;color:"#eee"}
  }}
- Tool{Layout.preferredWidth:24*stage.u;Layout.minimumWidth:20*stage.u;visible:!root.webActive;iconSource:Qt.resolvedUrl(root.favoriteKnown&&root.currentState.liked?"assets/icons/heart-filled.svg":"assets/icons/heart.svg");opacity:root.favoriteKnown?1:.4;enabled:root.favoriteKnown&&!root.favoritePending&&!cmd.running;hint:root.favoritePending?"Saving favorite…":root.favoriteKnown?(root.currentState.liked?"Remove from favorites":"Add to favorites"):"Favorite unavailable";onClicked:root.toggleFavorite()}
+ Tool{Layout.preferredWidth:24*stage.u;Layout.minimumWidth:20*stage.u;visible:!root.webActive;iconSource:Qt.resolvedUrl(root.favoriteKnown&&root.currentState.liked?"assets/icons/heart-filled.svg":"assets/icons/heart.svg");opacity:root.favoriteKnown?1:.4;enabled:root.favoriteKnown&&!root.favoritePending&&!cmd.running&&!currentProbe.running;hint:root.favoritePending?"Saving favorite…":root.favoriteKnown?(root.currentState.liked?"Remove from favorites":"Add to favorites"):"Favorite unavailable";onClicked:root.toggleFavorite()}
  Tool{glyph:"more";onClicked:root.sourceMenu=!root.sourceMenu}
  Tool{glyph:"lyrics";enabled:root.engineReady&&!root.webActive;onClicked:root.lyricsOn=!root.lyricsOn}
  Tool{glyph:"queue";enabled:root.engineReady&&!root.webActive;hint:root.homeMode?"Back to playing queue":"Browse music library";onClicked:{if(root.homeMode){root.homeMode=false;root.searchMode=false;root.selected=0}else root.browseSource()}}
@@ -711,7 +711,7 @@ Item {
  Ink{text:modelData.available?modelData.detail:"Offline";font.pixelSize:9*sourcePanel.u;color:"#b2becc";Layout.maximumWidth:78*sourcePanel.u}
  Ink{text:chosen?"✓":"";font.pixelSize:11*sourcePanel.u;color:"#b8d8ff";Layout.preferredWidth:12*sourcePanel.u}
  }
- MouseArea{id:targetHover;anchors.fill:parent;enabled:modelData.available;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selectPlayback(modelData.mode);if(modelData.mode==="sonora")root.browseSource()}}
+ MouseArea{id:targetHover;anchors.fill:parent;enabled:modelData.available;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selectPlayback(modelData.mode);if(modelData.mode==="sonora")Qt.callLater(root.browseSource)}}
  }}
  Ink{Layout.fillWidth:true;visible:root.providers.length>0;text:"MUSIC SERVICES";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:6*sourcePanel.u;bottomPadding:2*sourcePanel.u}
  GridLayout{Layout.fillWidth:true;columns:2;columnSpacing:5*sourcePanel.u;rowSpacing:4*sourcePanel.u
@@ -729,7 +729,7 @@ Item {
  Ink{Layout.fillWidth:true;text:modelData.current?"Active":modelData.stored?"Connected":"Connect";font.pixelSize:9*sourcePanel.u;color:modelData.current?"#acd2ff":"#a7b2bf"}
  }
  }
- MouseArea{id:providerHover;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selectPlayback("sonora");if(modelData.stored){if(modelData.current)root.browseSource();else root.run(["provider",modelData.slug])}else{root.shown=false;Quickshell.execDetached([root.engine])}}}
+ MouseArea{id:providerHover;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selectPlayback("sonora");if(modelData.stored){if(modelData.current)Qt.callLater(root.browseSource);else root.run(["provider",modelData.slug])}else{root.shown=false;Quickshell.execDetached([root.engine])}}}
  }}}
  Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#33434e5e"}
  RowLayout{Layout.fillWidth:true;spacing:3*sourcePanel.u
