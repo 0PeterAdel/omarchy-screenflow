@@ -15,10 +15,12 @@ Item {
     property int beatSerial: 0
     property real hit: 0
     property real unit: Math.max(.6,Math.min(width/1536,height/960))
-    property color vivid: Qt.lighter(Qt.tint(tone,"#44c7ddff"),1.4)
+    property color vivid: tone
     function band(n) { return Math.max(0,Math.min(1,Number(bands[n])||0)) }
     function shade(n,a) {
-        let t=Qt.hsva((Math.max(0,vivid.hsvHue)+n*.18)%1,Math.max(.25,vivid.hsvSaturation),Math.max(.85,vivid.hsvValue),Math.max(0,Math.min(1,a)))
+        let v=Math.max(0,Math.min(1,n))
+        let c=v<.5?Qt.darker(vivid,1.18-v*.36):Qt.lighter(vivid,1+(v-.5)*.65)
+        let t=Qt.rgba(c.r,c.g,c.b,Math.max(0,Math.min(1,a)))
         return t
     }
     clip:true
