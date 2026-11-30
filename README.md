@@ -9,7 +9,7 @@ Turn your desktop into a cinematic music experience: floating frosted-glass widg
 
 ![Animated ScreenFlow preview](docs/demo/screenflow.gif)
 
-[Watch the MP4 preview](docs/demo/screenflow.mp4) · 10-second preview of the native QML interface, using synthetic tracks and original demo artwork. Shows cover flow, the bold clock, the glass rail, source selection and appearance controls. No personal listening history or screen recordings are included.
+[Watch the live MP4 preview](docs/demo/screenflow.mp4) · Live ScreenFlow on Omarchy with YouTube Music playback, real album covers, music providers, suggested-track scrolling and Appearance controls. Recorded on an empty workspace; audio and system bar omitted. Third-party album art and wallpaper belong to their respective rights holders.
 
 ## Screenshots
 
