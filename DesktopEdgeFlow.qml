@@ -12,7 +12,7 @@ Item {
     property real beatPower: 0
     property real beatInterval: .5
     property real perimeter: 2 * (width + height)
-    property color luminous: Qt.lighter(Qt.tint(colorTone, "#55b9ddff"), 1.35)
+    property color luminous: Qt.lighter(colorTone, 1.18)
     clip: true
 
     Repeater {
