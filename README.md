@@ -74,7 +74,7 @@ Remove the optional user keybind or browser bridge registration if you added the
 - Automatic MPRIS player discovery; play/pause, next, previous, seek and volume where supported.
 - Perspective music rail, animated cover flow, album art cache and adaptive accents.
 - Ctrl+E: edit widget positions and scale. Esc: dismiss. See KEYBOARD.md.
-- Optional audio-reactive edge lighting, disabled by default. Open Music sources → Appearance settings to toggle it, adjust strength, and cycle between screen edges, sidebar, cover flow, player, or all widgets. The setting is saved. Samples the default speaker monitor locally, not the microphone; no audio is saved. Screen edges mode uses a separate click-through desktop layer and continues while the music overlay is closed. Widget-only lighting stops when the overlay closes. All monitoring stops when playback pauses or lighting is disabled. The desktop effect uses moving localized ribbons, rather than a flashing full-screen border; visibility over fullscreen applications depends on the compositor.
+- Optional audio-reactive edge lighting, disabled by default. Open Music sources → Appearance settings to toggle it, adjust strength, and cycle between screen edges, sidebar, cover flow, player, or all widgets. The setting is saved. Samples the default speaker monitor locally, not the microphone; no audio is saved. Screen edges mode uses a separate click-through desktop layer and continues while the music overlay is closed. Widget-only lighting stops when the overlay closes. All monitoring stops when playback pauses or lighting is disabled. The desktop effect launches localized perimeter waves on detected bass onsets, rather than a time-driven animation or flashing full-screen border. Wave speed adapts to recent onset intervals; this is not a full beat-grid or BPM estimator. Visibility over fullscreen applications depends on the compositor.
 - Optional Sonora CLI integration for search, queue, lyrics and providers. Native MPRIS controls do not require Sonora.
 
 ## Optional Sonora
@@ -102,3 +102,7 @@ hl.layer_rule({ match = { namespace = "^screenflow-glass$" }, blur = true, ignor
 ## Privacy and limitations
 
 No telemetry. Artwork requests go to the artwork host and are cached locally. Provider support varies by MPRIS capabilities and upstream Sonora authentication. No claim of full Spotify/Apple Music library access or true optical refraction. No third-party artwork, wallpaper, or proprietary source is bundled with the plugin runtime. Documentation screenshots depict third-party artwork and wallpapers.
+
+### Audio lighting design references
+
+ScreenFlow's lightweight original implementation is informed by [Vibe](https://github.com/TattvaOrg/vibe) (GPL-3.0; adaptive bass onset detection and perimeter lighting), [CAVA](https://github.com/karlstav/cava) (MIT; audio smoothing), and [LedFx](https://github.com/LedFx/LedFx) (GPL-3.0; audio-driven lighting effects). No upstream source files or external visualizer engines are bundled.
