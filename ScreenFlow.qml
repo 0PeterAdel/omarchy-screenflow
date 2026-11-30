@@ -15,14 +15,14 @@ Item {
  property var manifest: null
  property var pluginRegistry: null
  property var barWidgetRegistry: null
- function open(payloadJson){shown=true;refreshEngine()}
+ function open(payloadJson){shown=true;if(!startingSonora)autoLaunchAttempted=false;refreshEngine()}
  function close(){if(editLayout)finishEdit(true);sourceMenu=false;volumeOn=false;shown=false}
  function toggle(){if(shown)close();else open("{}")}
  property bool edgeEnabled:false
  property bool railPerspective:true
  property bool sourceSettings:false
  property bool editLayout:false
- Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}"}
+ Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false}
  function decodeLayout(raw){try{let a=JSON.parse(raw);return a&&typeof a==="object"&&!Array.isArray(a)?a:({})}catch(e){return ({})}}
  property var layoutDraft:decodeLayout(layoutPrefs.layoutJson)
  function widgetConfig(name){let a=layoutDraft[name]||{};return {dx:isFinite(a.dx)?Number(a.dx):0,dy:isFinite(a.dy)?Number(a.dy):0,s:isFinite(a.s)?Math.max(.65,Math.min(1.35,Number(a.s))):1}}
@@ -140,16 +140,48 @@ Item {
  property var providers: []
  property var hits: []
  property bool engineAvailable:false
+ property bool engineReady:false
+ property bool startingSonora:false
+ property int startupChecks:0
+ property bool autoLaunchAttempted:false
  function refreshEngine(){if(!engineProbe.running)engineProbe.running=true}
+ function startSonora(){
+   if(!engineAvailable||engineReady||startingSonora||runtimeProbe.running)return
+   autoLaunchAttempted=true
+   startingSonora=true
+   startupChecks=0
+   message="Starting Sonora..."
+   Quickshell.execDetached([engine])
+   startupRetry.start()
+ }
+ Timer{id:startupRetry;interval:1000;repeat:true;running:false;onTriggered:{
+   if(root.startupChecks>=20){stop();root.startingSonora=false;root.message="Sonora did not become ready. Open Sonora to retry.";return}
+   if(!runtimeProbe.running){root.startupChecks++;runtimeProbe.running=true}
+ }}
+ Process{id:runtimeProbe;command:[root.engine,"--json","current"];stdout:StdioCollector{}
+ onExited:(code,status)=>{
+   if(!root.engineAvailable)return
+   if(code===0){
+     root.engineReady=true;root.startingSonora=false;root.autoLaunchAttempted=false;startupRetry.stop();root.message=""
+     if(root.shown)root.run(["providers"])
+   }else{
+     root.engineReady=false
+     if(code===3){
+       if(!root.startingSonora&&layoutPrefs.autoStartSonora&&!root.autoLaunchAttempted)Qt.callLater(()=>root.startSonora())
+       else if(!root.startingSonora)root.message="Sonora is not running. Start it from Music sources."
+     }else if(!root.startingSonora)root.message="Sonora is unavailable. Try reopening the player."
+   }
+ }}
+ 
  Process{id:engineProbe;command:[root.engine,"--available"];stdout:StdioCollector{id:engineProbeOut}
  onExited:(code,status)=>{
  root.engineAvailable=code===0&&engineProbeOut.text.trim()==="true"
- if(root.engineAvailable){if(root.shown)root.run(["providers"])}
- else{root.providers=[];root.hits=[];root.queueData=({current:null,upcoming:[]});root.message=""}
+ if(root.engineAvailable){if(!runtimeProbe.running)runtimeProbe.running=true}
+ else{root.engineReady=false;root.startingSonora=false;startupRetry.stop();root.providers=[];root.hits=[];root.queueData=({current:null,upcoming:[]});root.message=""}
  }}
  property string message: ""
  property string operation: ""
- function run(a) { if(!engineAvailable||cmd.running)return; operation=a[0]; message="Working"; cmd.command=[engine,"--json"].concat(a); cmd.running=true }
+ function run(a) { if(!engineReady||cmd.running)return; operation=a[0]; message="Working"; cmd.command=[engine,"--json"].concat(a); cmd.running=true }
  property var lyric: ({})
  property string clock: Qt.formatDateTime(new Date(),"hh:mm")
  function label(s){return ({youtube:"YouTube Music",spotify:"Spotify",apple:"Apple Music",tidal:"TIDAL",deezer:"Deezer"})[s]||s}
@@ -183,6 +215,7 @@ Item {
  function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.audioLive,rms:root.audioLevel,bass:root.bassLevel})}
  function currentMode():string {return root.playbackMode}
  function engineStatus():bool {return root.engineAvailable}
+ function engineReadyStatus():bool {return root.engineReady}
  function detectedPlayers():string {return JSON.stringify(root.playbackTargets)}
  function playbackCapabilities():string {let p=root.player;return JSON.stringify({source:root.playbackLabel,available:!!p,playPause:!!p&&p.canTogglePlaying,next:!!p&&p.canGoNext,previous:!!p&&p.canGoPrevious,seek:!!p&&p.canSeek,volume:!!p&&p.volumeSupported,shuffle:!!p&&p.shuffleSupported,repeat:!!p&&p.loopSupported,raise:!!p&&p.canRaise})}
  }
@@ -191,14 +224,15 @@ Item {
  stdout:StdioCollector{id:out}
  stderr:StdioCollector{id:err}
  onExited:(code,status)=>{
+ if(code===3){root.engineReady=false;root.message="Sonora stopped. Checking connection...";root.refreshEngine();return}
  if(code!==0){root.message=err.text.trim()||out.text.trim()||"Engine unavailable";return}
  try{let v=JSON.parse(out.text);if(root.operation==="providers"){root.providers=v;root.message="Choose a source or search"}else if(root.operation==="search"){root.searchMode=true;root.hits=v;root.message=v.length+" results"}else{root.message="Done"}}catch(e){root.message=out.text.trim()||"Done"}
  if(root.operation==="provider"){root.hits=[];root.selected=0;Qt.callLater(()=>root.run(["providers"]))}
  }
  }
  Process {id:lp;command:[root.engine,"--json","lyrics"];stdout:StdioCollector{id:lo} onExited:(code,status)=>{try{root.lyric=code===0?JSON.parse(lo.text):({})}catch(e){root.lyric=({})}}}
- Timer {interval:1000;repeat:true;running:root.shown;onTriggered:{root.clock=Qt.formatDateTime(new Date(),"hh:mm");if(root.player){root.player.positionChanged();if(root.engineAvailable&&!root.webActive&&root.lyricsOn&&root.player.trackTitle&&!lp.running)lp.running=true}}}
- Component.onCompleted:if(shown)refreshEngine()
+ Timer {interval:1000;repeat:true;running:root.shown;onTriggered:{root.clock=Qt.formatDateTime(new Date(),"hh:mm");if(root.player){root.player.positionChanged();if(root.engineReady&&!root.webActive&&root.lyricsOn&&root.player.trackTitle&&!lp.running)lp.running=true}}}
+ Component.onCompleted:if(shown||layoutPrefs.autoStartSonora)refreshEngine()
  property bool sourceMenu:false
  property bool lyricsOn:false
  property bool volumeOn:false
@@ -267,7 +301,7 @@ Item {
  function art(t){return !t?"":isCurrent(t)&&player.trackArtUrl?player.trackArtUrl:t.cover?t.cover:sourceName==="youtube"&&t.kind==="song"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/mqdefault.jpg":""}
  function pick(t){if(!t)return;if(webActive){if(webQueueReady&&t.index!==undefined&&!webQueueSelect.running){if(t.current||t.title===player.trackTitle){if(!player.isPlaying&&player.canTogglePlaying)player.togglePlaying()}else{webQueueSelect.command=[queueBridge,"select",webQueue.token,String(t.index),t.title,webQueue.current];webQueueSelect.running=true}}else if(!webQueueReady&&player&&!player.isPlaying&&player.canTogglePlaying)player.togglePlaying();return}if(t.link)run(["play",t.link]);else if(sourceName==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||""))run(["play","https://music.youtube.com/watch?v="+t.id]);else run(["play","--search",t.title+" "+artist(t)])}
  Process {id:qp;command:[root.engine,"--json","queue"];stdout:StdioCollector{id:qo} onExited:(code,status)=>{if(code===0)try{root.updateQueue(qo.text)}catch(e){}}}
- Timer{interval:1600;running:root.shown&&root.engineAvailable&&!root.webActive;repeat:true;triggeredOnStart:true;onTriggered:if(!qp.running)qp.running=true}
+ Timer{interval:1600;running:root.shown&&root.engineReady&&!root.webActive;repeat:true;triggeredOnStart:true;onTriggered:if(!qp.running)qp.running=true}
  onHitsChanged:selected=0
  onTracksChanged:if(selected>=tracks.length)selected=0
  component Ink:Text{textFormat:Text.PlainText;color:"#f4efed";font.family:"sans-serif";elide:Text.ElideRight}
@@ -298,7 +332,7 @@ Item {
  Item{id:keyTarget;focus:true;width:0;height:0}
  Shortcut{sequence:"Esc";enabled:root.shown;autoRepeat:false;onActivated:root.dismiss()}
  Shortcut{sequence:"Ctrl+E";enabled:root.shown;autoRepeat:false;onActivated:if(root.editLayout)root.finishEdit(true);else root.startEdit()}
- Shortcut{sequence:"Ctrl+F";enabled:root.shown&&!root.editLayout;autoRepeat:false;onActivated:{if(root.engineAvailable&&!root.webActive){query.forceActiveFocus();query.selectAll()}}}
+ Shortcut{sequence:"Ctrl+F";enabled:root.shown&&!root.editLayout;autoRepeat:false;onActivated:{if(root.engineReady&&!root.webActive){query.forceActiveFocus();query.selectAll()}}}
  Shortcut{sequence:"Ctrl+Right";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.nextTrack()}
  Shortcut{sequence:"Ctrl+Left";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.previousTrack()}
  Connections{target:root;function onShownChanged(){if(root.shown)Qt.callLater(()=>keyTarget.forceActiveFocus())}}
@@ -337,7 +371,7 @@ Item {
  Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?root.playbackLabel+" - Live queue":root.playbackLabel):root.searchMode&&root.hits.length?root.label(root.sourceName):"Your listening queue";font.pixelSize:10*stage.u;color:"#d1ffffff"}
  }
  Tool{text:root.player&&root.player.isPlaying?"Ⅱ":"▶";hint:"Play / Pause";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.playPause()}
- Tool{text:"↻";hint:"Refresh Sonora queue";enabled:root.engineAvailable&&!root.webActive;onClicked:if(!qp.running)qp.running=true}
+ Tool{text:"↻";hint:"Refresh Sonora queue";enabled:root.engineReady&&!root.webActive;onClicked:if(!qp.running)qp.running=true}
  }
  ListView{id:list;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4*stage.u;model:root.tracks
  keyNavigationEnabled:false
@@ -434,10 +468,13 @@ Item {
  }
  Column{id:bars;width:568*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("bars",width,height);x:stage.wx("bars",width,scale);y:stage.wy("bars",height,scale);spacing:7*stage.u
  Glass{width:parent.width;height:31*stage.u;radius:height/2;color:"#8b181619"
- RowLayout{anchors.fill:parent;anchors.leftMargin:12*stage.u;anchors.rightMargin:8*stage.u;spacing:5
- Ink{text:"⌕";font.pixelSize:18*stage.u;color:"#c9ffffff"}
- TextField{id:query;Layout.fillWidth:true;enabled:root.engineAvailable&&!root.webActive;placeholderText:root.webActive?"Browse in "+root.playbackLabel:root.engineAvailable?"Search "+root.label(root.sourceName):"Play music in any compatible app";placeholderTextColor:"#d9ffffff";color:"#fff";font.pixelSize:12*stage.u;background:null;selectByMouse:true;onAccepted:if(text.trim()){root.run(["search","--type","song","--limit","15","--",text.trim()]);keyTarget.forceActiveFocus()}}
- Tool{text:"↵";hint:"Search · Enter";enabled:root.engineAvailable&&!root.webActive&&!cmd.running&&query.text.trim()!=="";onClicked:{root.run(["search","--type","song","--limit","15","--",query.text.trim()]);keyTarget.forceActiveFocus()}}
+ RowLayout{anchors.fill:parent;anchors.leftMargin:12*stage.u;anchors.rightMargin:8*stage.u;spacing:8*stage.u;layoutDirection:Qt.LeftToRight
+ Item{Layout.alignment:Qt.AlignVCenter;Layout.preferredWidth:16*stage.u;Layout.preferredHeight:16*stage.u
+ Canvas{anchors.centerIn:parent;width:16*stage.u;height:16*stage.u
+ onPaint:{let c=getContext("2d");c.reset();c.scale(width/24,height/24);c.strokeStyle="#d9ffffff";c.lineWidth=1.8;c.lineCap="round";c.beginPath();c.arc(10,10,6,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(14.5,14.5);c.lineTo(20,20);c.stroke()}
+ }}
+ TextField{id:query;Layout.fillWidth:true;Layout.alignment:Qt.AlignVCenter;Layout.preferredHeight:26*stage.u;Layout.minimumHeight:26*stage.u;Layout.maximumHeight:26*stage.u;padding:0;verticalAlignment:TextInput.AlignVCenter;enabled:root.engineReady&&!root.webActive;placeholderText:root.webActive?"Browse in "+root.playbackLabel:root.startingSonora?"Starting Sonora...":root.engineReady?"Search "+root.label(root.sourceName):root.engineAvailable?"Start Sonora from Music sources":"Play music in any compatible app";placeholderTextColor:"#d9ffffff";color:"#fff";font.pixelSize:12*stage.u;background:null;selectByMouse:true;onAccepted:if(text.trim()){root.run(["search","--type","song","--limit","15","--",text.trim()]);keyTarget.forceActiveFocus()}}
+ Tool{text:"↵";Layout.alignment:Qt.AlignVCenter;Layout.preferredWidth:26*stage.u;Layout.preferredHeight:26*stage.u;Layout.minimumHeight:26*stage.u;Layout.maximumHeight:26*stage.u;padding:0;hint:"Search · Enter";enabled:root.engineReady&&!root.webActive&&!cmd.running&&query.text.trim()!=="";onClicked:{root.run(["search","--type","song","--limit","15","--",query.text.trim()]);keyTarget.forceActiveFocus()}}
  }}
  Glass{id:playerBar;width:parent.width;height:44*stage.u;radius:height/2
  RowLayout{anchors.fill:parent;anchors.leftMargin:7*stage.u;anchors.rightMargin:7*stage.u;anchors.topMargin:4*stage.u;anchors.bottomMargin:4*stage.u;spacing:1
@@ -456,8 +493,8 @@ Item {
  handle:Rectangle{width:5;height:5;opacity:seek.hovered||seek.pressed?1:0;radius:3;x:seek.leftPadding+seek.visualPosition*(seek.availableWidth-width);y:seek.height/2-height/2;color:"#eee"}
  }}
  Tool{glyph:"more";onClicked:root.sourceMenu=!root.sourceMenu}
- Tool{glyph:"lyrics";enabled:root.engineAvailable&&!root.webActive;onClicked:root.lyricsOn=!root.lyricsOn}
- Tool{glyph:"queue";enabled:root.engineAvailable&&!root.webActive;onClicked:{root.searchMode=!root.searchMode;root.selected=0}}
+ Tool{glyph:"lyrics";enabled:root.engineReady&&!root.webActive;onClicked:root.lyricsOn=!root.lyricsOn}
+ Tool{glyph:"queue";enabled:root.engineReady&&!root.webActive;onClicked:{root.searchMode=!root.searchMode;root.selected=0}}
  Tool{glyph:"volume";enabled:!!root.player&&root.player.volumeSupported;onClicked:root.volumeOn=!root.volumeOn}
  }}
  Ink{anchors.horizontalCenter:parent.horizontalCenter;text:root.playbackLabel+" · "+(root.playbackMode==="auto"?"Auto":"Manual");font.pixelSize:10*stage.u;color:"#d9ffffff"}
@@ -520,7 +557,14 @@ Item {
  }}
  Tool{visible:root.sourceSettings;Layout.fillWidth:true;text:root.railPerspective?"Sidebar: Perspective":"Sidebar: Flat";onClicked:root.railPerspective=!root.railPerspective}
  Tool{visible:root.sourceSettings;Layout.fillWidth:true;text:root.edgeEnabled?"Edge lighting: On":"Edge lighting: Off";onClicked:{root.edgeEnabled=!root.edgeEnabled}}
- Tool{Layout.fillWidth:true;visible:root.engineAvailable;text:"Open Sonora";onClicked:{root.shown=false;Quickshell.execDetached([root.engine])}}
+ Tool{Layout.fillWidth:true;visible:root.engineAvailable;text:layoutPrefs.autoStartSonora?"Auto-start Sonora: On":"Auto-start Sonora: Off";onClicked:{
+ layoutPrefs.autoStartSonora=!layoutPrefs.autoStartSonora;layoutPrefs.setValue("autoStartSonora",layoutPrefs.autoStartSonora);layoutPrefs.sync()
+ if(layoutPrefs.autoStartSonora){root.autoLaunchAttempted=false;root.refreshEngine()}
+ }}
+ Tool{Layout.fillWidth:true;visible:root.engineAvailable;text:root.startingSonora?"Starting Sonora...":root.engineReady?"Open Sonora":"Start Sonora";enabled:!root.startingSonora;onClicked:{
+ if(root.engineReady){root.shown=false;Quickshell.execDetached([root.engine])}
+ else root.startSonora()
+ }}
  }}}
  Glass{visible:root.volumeOn;x:Math.max(8,bars.x+bars.width*bars.scale-width);y:bars.y>=height+16?bars.y-height-8:Math.min(stage.height-height-8,bars.y+bars.height*bars.scale+4);width:170*stage.u;height:48*stage.u;z:26;color:"#bd292529"
  Slider{anchors.fill:parent;anchors.margins:8;from:0;to:1;value:root.player?root.player.volume:0;enabled:!!root.player&&root.player.volumeSupported;onMoved:if(root.player&&root.player.volumeSupported)root.player.volume=value}}
