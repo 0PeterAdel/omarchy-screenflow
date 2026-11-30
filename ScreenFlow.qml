@@ -185,7 +185,7 @@ Item {
      }else if(!root.startingSonora)root.message="Sonora is unavailable. Try reopening the player."
    }
  }}
- 
+
  Process{id:engineProbe;command:[root.engine,"--available"];stdout:StdioCollector{id:engineProbeOut}
  onExited:(code,status)=>{
  root.engineAvailable=code===0&&engineProbeOut.text.trim()==="true"
@@ -335,7 +335,7 @@ Item {
  visible:root.desktopLightWanted&&root.glowActive
  anchors{left:true;right:true;top:true;bottom:true}
  exclusionMode:ExclusionMode.Ignore
- WlrLayershell.layer:WlrLayer.Top
+ WlrLayershell.layer:WlrLayer.Overlay
  WlrLayershell.namespace:"screenflow-edge-light"
  WlrLayershell.keyboardFocus:WlrKeyboardFocus.None
  mask:Region{width:0;height:0}
