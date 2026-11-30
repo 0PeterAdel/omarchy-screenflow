@@ -503,16 +503,19 @@ Item {
  function coverStats(){let total=0,ready=0;for(let i=0;i<coverRepeater.count;i++){let c=coverRepeater.itemAt(i);if(c&&Math.abs(c.delta)<=2){total++;if(c.artworkReady)ready++}}return {visible:total,ready:ready}}
  Item{
  id:side;width:225*stage.u;height:194*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("clock",width,height);x:stage.wx("clock",width,scale);y:stage.wy("clock",height,scale)
- Ink{anchors.horizontalCenter:parent.horizontalCenter;y:0;text:Qt.formatDateTime(new Date(),"ddd MMM d");font.pixelSize:12*stage.u;color:"#d9cdca"}
- Item{id:clockBox;y:18*stage.u;width:parent.width;height:176*stage.u
- Ink{id:clockText;anchors.centerIn:parent;text:root.clock;font.family:"Adwaita Sans";font.styleName:"Regular";font.pixelSize:158*stage.u;font.weight:Font.Normal;elide:Text.ElideNone;color:"#e6ded8"
- transform:Scale{origin.x:clockText.width/2;origin.y:clockText.height/2;xScale:Math.min(1,clockBox.width/Math.max(1,clockText.width));yScale:1.04}}
+ Column{id:clockStack;anchors.centerIn:parent;width:parent.width;spacing:3*stage.u
+ Ink{id:clockText;width:parent.width;text:root.clock;font.family:"sans-serif";font.weight:Font.Bold;font.pixelSize:88*stage.u;fontSizeMode:Text.HorizontalFit;minimumPixelSize:24;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideNone;color:"#f5f2ef"}
+ Ink{width:parent.width;text:Qt.formatDateTime(new Date(),"dddd, d MMMM");font.family:"sans-serif";font.weight:Font.DemiBold;font.pixelSize:15*stage.u;fontSizeMode:Text.HorizontalFit;minimumPixelSize:9;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideNone;color:"#ece7e3"}
  }
  }
  Item{
  id:rail
  width:214*stage.u;height:Math.max(160*stage.u,stage.height*.76-204*stage.u);transformOrigin:Item.TopLeft;scale:stage.widgetScale("rail",width,height);x:stage.wx("rail",width,scale);y:stage.wy("rail",height,scale)
  transform:Rotation{origin.x:0;origin.y:rail.height*.32;axis{x:0;y:1;z:0}angle:root.railPerspective?12:0;Behavior on angle{NumberAnimation{duration:300;easing.type:Easing.OutCubic}}}
+ Rectangle{anchors.fill:parent;anchors.margins:-4*stage.u;radius:13*stage.u;color:"#85131a22";border.width:1;border.color:"#35ffffff"
+ gradient:Gradient{GradientStop{position:0;color:"#a52f3944"} GradientStop{position:.32;color:"#981a232d"} GradientStop{position:1;color:"#87101720"}}
+ Rectangle{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:9*stage.u;height:1;color:"#48ffffff"}
+ }
  EdgeGlow{anchors.fill:parent;cornerRadius:14*stage.u;active:root.lights("rail");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
  Rectangle{anchors.right:parent.right;anchors.top:parent.top;anchors.bottom:parent.bottom;anchors.topMargin:34*stage.u;anchors.bottomMargin:12*stage.u;width:1;color:"#13ffffff"}
  ColumnLayout{anchors.fill:parent;spacing:6*stage.u
@@ -541,9 +544,9 @@ Item {
  property bool current:root.isCurrent(modelData)
  property bool focused:index===root.selected
  width:list.width;height:(current?52:36)*stage.u;radius:9*stage.u;clip:true
- color:current?Qt.rgba(.16,.15,.17,.67):area.containsMouse?"#332b2c30":focused?"#202a2930":"transparent"
- border.width:current?1.2:focused?.7:0
- border.color:current?root.accentAlpha(.68):"#42ffffff"
+ color:current?Qt.rgba(.18,.17,.20,.86):area.containsMouse?"#a544505d":focused?"#883b4856":"#552d3641"
+ border.width:current?1.2:focused?.7:.5
+ border.color:current?root.accentAlpha(.68):focused?"#42ffffff":"#17ffffff"
  opacity:current||focused?1:Math.max(.25,Math.min(1,(list.height-(y-list.contentY))/Math.max(1,58*stage.u)))
  Rectangle{anchors.fill:parent;anchors.margins:1;radius:railRow.radius-1;visible:railRow.current
  gradient:Gradient{GradientStop{position:0;color:"#60ffffff"} GradientStop{position:.48;color:"#18ffffff"} GradientStop{position:1;color:root.accentAlpha(.26)}}}
