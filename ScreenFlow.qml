@@ -221,7 +221,7 @@ Item {
    try{
      let data=JSON.parse(homeOut.text)
      if(data.provider!==root.sourceName)return
-     let first=root.homeData.provider!==data.provider||!root.homeTracks.length
+     let first=root.homeData.provider!==data.provider||!(root.homeData[root.homeSection]||[]).length
      root.homeData=data;root.homeError=""
      if(first)root.chooseInitialHome()
      if(!data.playlists.length&&root.homeRetries<2&&root.homeMode&&root.shown){root.homeRetries++;libraryRetry.restart()}
@@ -403,7 +403,7 @@ Item {
  Process {id:qp;command:[root.engine,"--json","queue"];stdout:StdioCollector{id:qo} onExited:(code,status)=>{if(code===0)try{root.updateQueue(qo.text)}catch(e){}}}
  Timer{interval:1600;running:root.shown&&root.engineReady&&!root.webActive;repeat:true;triggeredOnStart:true;onTriggered:if(!qp.running)qp.running=true}
  onHitsChanged:selected=0
- onTracksChanged:if(selected>=tracks.length)selected=0
+ onTracksChanged:Qt.callLater(()=>{if(root.selected>=root.tracks.length)root.selected=0})
  component Ink:Text{textFormat:Text.PlainText;color:"#f4efed";font.family:"sans-serif";elide:Text.ElideRight}
  component Glass:Rectangle{id:glass;radius:18;color:"#a3222022";border.width:1;border.color:"#3bffffff";gradient:Gradient{GradientStop{position:0;color:Qt.lighter(glass.color,1.38)} GradientStop{position:.45;color:glass.color} GradientStop{position:1;color:Qt.darker(glass.color,1.12)}}}
  component BrandMark:Item{
@@ -532,7 +532,7 @@ Item {
  flickDeceleration:1800
  ScrollBar.vertical:ScrollBar{policy:ScrollBar.AsNeeded;width:4;interactive:true}
  currentIndex:root.tracks.length?root.selected:-1
- Connections{target:root;function onSelectedChanged(){if(root.tracks.length)Qt.callLater(()=>list.positionViewAtIndex(root.selected,ListView.Contain))}}
+ Connections{target:root;function onSelectedChanged(){Qt.callLater(()=>{if(root.tracks.length)list.positionViewAtIndex(root.selected,ListView.Contain)})}}
  delegate:Rectangle{required property var modelData;required property int index
  id:railRow
  property bool current:root.isCurrent(modelData)
