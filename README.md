@@ -74,7 +74,7 @@ Remove the optional user keybind or browser bridge registration if you added the
 - Automatic MPRIS player discovery; play/pause, next, previous, seek and volume where supported.
 - Perspective music rail, animated cover flow, album art cache and adaptive accents.
 - Ctrl+E: edit widget positions and scale. Esc: dismiss. See KEYBOARD.md.
-- Optional audio-reactive edge lighting, disabled by default. Open Music sources → Appearance settings to toggle it, adjust strength, and cycle between screen edges, sidebar, cover flow, player, or all widgets. The setting is saved. Samples the default speaker monitor locally, not the microphone; no audio is saved. Monitoring stops when playback pauses or the overlay closes.
+- Optional audio-reactive edge lighting, disabled by default. Open Music sources → Appearance settings to toggle it, adjust strength, and cycle between screen edges, sidebar, cover flow, player, or all widgets. The setting is saved. Samples the default speaker monitor locally, not the microphone; no audio is saved. Screen edges mode uses a separate click-through desktop layer and continues while the music overlay is closed. Widget-only lighting stops when the overlay closes. All monitoring stops when playback pauses or lighting is disabled. The desktop effect uses moving localized ribbons, rather than a flashing full-screen border; visibility over fullscreen applications depends on the compositor.
 - Optional Sonora CLI integration for search, queue, lyrics and providers. Native MPRIS controls do not require Sonora.
 
 ## Optional Sonora
