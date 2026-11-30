@@ -181,7 +181,8 @@ Item {
  Process{id:currentProbe;command:[root.engine,"--json","current"];stdout:StdioCollector{id:currentOut}
  onExited:(code,status)=>{try{root.currentState=code===0?(JSON.parse(currentOut.text)||{}):({})}catch(e){root.currentState=({})}}
  }
- Process{id:favoriteProc;stdout:StdioCollector{id:favoriteOut};stderr:StdioCollector{id:favoriteErr}
+ Process{id:favoriteProc;stdout:StdioCollector{id:favoriteOut}
+ stderr:StdioCollector{id:favoriteErr}
  onExited:(code,status)=>{
    if(code===0){try{root.currentState=JSON.parse(favoriteOut.text);root.message=root.currentState.liked?"Added to favorites":"Removed from favorites"}catch(e){root.message="Favorite state unavailable"}}
    else root.message=favoriteErr.text.trim()||"Favorite update failed"
@@ -212,7 +213,8 @@ Item {
    else if(homeData.playlists.length)homeSection="playlists"
    else if(homeData.recent.length)homeSection="recent"
  }
- Process{id:homeProbe;stdout:StdioCollector{id:homeOut};stderr:StdioCollector{id:homeErr}
+ Process{id:homeProbe;stdout:StdioCollector{id:homeOut}
+ stderr:StdioCollector{id:homeErr}
  onExited:(code,status)=>{
    if(root.homeRequested!==root.sourceName){Qt.callLater(root.loadHome);return}
    if(code!==0){root.homeError=homeErr.text.trim()||"Library unavailable";return}
