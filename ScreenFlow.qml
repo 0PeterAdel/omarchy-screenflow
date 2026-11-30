@@ -297,8 +297,8 @@ Item {
  property var tracks:webActive?webTracks:searchMode&&hits.length?hits:(queueData.current?[queueData.current.track].concat(queueData.upcoming.map(x=>x.track)):queueData.upcoming.map(x=>x.track))
  property string sourceName:(providers.find(p=>p.current)||{slug:"youtube"}).slug
  function artist(t){return t?(t.by||(t.artists||[]).join(", ")||""):""}
- function fallbackArt(t){return !webActive&&sourceName==="youtube"&&t&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/mqdefault.jpg":""}
- function art(t){return !t?"":isCurrent(t)&&player.trackArtUrl?player.trackArtUrl:t.cover?t.cover:sourceName==="youtube"&&t.kind==="song"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/mqdefault.jpg":""}
+ function fallbackArt(t){return !webActive&&sourceName==="youtube"&&t&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/hqdefault.jpg":""}
+ function art(t){return !t?"":t.cover?t.cover:isCurrent(t)&&player.trackArtUrl?player.trackArtUrl:sourceName==="youtube"&&t.kind==="song"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/hqdefault.jpg":""}
  function pick(t){if(!t)return;if(webActive){if(webQueueReady&&t.index!==undefined&&!webQueueSelect.running){if(t.current||t.title===player.trackTitle){if(!player.isPlaying&&player.canTogglePlaying)player.togglePlaying()}else{webQueueSelect.command=[queueBridge,"select",webQueue.token,String(t.index),t.title,webQueue.current];webQueueSelect.running=true}}else if(!webQueueReady&&player&&!player.isPlaying&&player.canTogglePlaying)player.togglePlaying();return}if(t.link)run(["play",t.link]);else if(sourceName==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||""))run(["play","https://music.youtube.com/watch?v="+t.id]);else run(["play","--search",t.title+" "+artist(t)])}
  Process {id:qp;command:[root.engine,"--json","queue"];stdout:StdioCollector{id:qo} onExited:(code,status)=>{if(code===0)try{root.updateQueue(qo.text)}catch(e){}}}
  Timer{interval:1600;running:root.shown&&root.engineReady&&!root.webActive;repeat:true;triggeredOnStart:true;onTriggered:if(!qp.running)qp.running=true}
@@ -355,8 +355,8 @@ Item {
  id:side;width:225*stage.u;height:194*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("clock",width,height);x:stage.wx("clock",width,scale);y:stage.wy("clock",height,scale)
  Ink{anchors.horizontalCenter:parent.horizontalCenter;y:0;text:Qt.formatDateTime(new Date(),"ddd MMM d");font.pixelSize:12*stage.u;color:"#d9cdca"}
  Item{id:clockBox;y:18*stage.u;width:parent.width;height:176*stage.u
- Ink{id:clockText;anchors.centerIn:parent;text:root.clock;font.family:"Adwaita Sans";font.styleName:"ExtraLight";font.pixelSize:158*stage.u;font.weight:Font.ExtraLight;elide:Text.ElideNone;color:"#e6ded8"
- transform:Scale{origin.x:clockText.width/2;origin.y:clockText.height/2;xScale:Math.min(1,clockBox.width/Math.max(1,clockText.width));yScale:1.10}}
+ Ink{id:clockText;anchors.centerIn:parent;text:root.clock;font.family:"Adwaita Sans";font.styleName:"Regular";font.pixelSize:158*stage.u;font.weight:Font.Normal;elide:Text.ElideNone;color:"#e6ded8"
+ transform:Scale{origin.x:clockText.width/2;origin.y:clockText.height/2;xScale:Math.min(1,clockBox.width/Math.max(1,clockText.width));yScale:1.04}}
  }
  }
  Item{
@@ -468,12 +468,12 @@ Item {
  }
  Column{id:bars;width:568*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("bars",width,height);x:stage.wx("bars",width,scale);y:stage.wy("bars",height,scale);spacing:7*stage.u
  Glass{width:parent.width;height:31*stage.u;radius:height/2;color:"#8b181619"
- RowLayout{anchors.fill:parent;anchors.leftMargin:12*stage.u;anchors.rightMargin:8*stage.u;spacing:8*stage.u;layoutDirection:Qt.LeftToRight
+ RowLayout{id:searchRow;anchors.left:parent.left;anchors.right:parent.right;anchors.leftMargin:12*stage.u;anchors.rightMargin:8*stage.u;anchors.verticalCenter:parent.verticalCenter;anchors.verticalCenterOffset:-1*stage.u;height:26*stage.u;spacing:8*stage.u;layoutDirection:Qt.LeftToRight
  Item{Layout.alignment:Qt.AlignVCenter;Layout.preferredWidth:16*stage.u;Layout.preferredHeight:16*stage.u
  Canvas{anchors.centerIn:parent;width:16*stage.u;height:16*stage.u
  onPaint:{let c=getContext("2d");c.reset();c.scale(width/24,height/24);c.strokeStyle="#d9ffffff";c.lineWidth=1.8;c.lineCap="round";c.beginPath();c.arc(10,10,6,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(14.5,14.5);c.lineTo(20,20);c.stroke()}
  }}
- TextField{id:query;Layout.fillWidth:true;Layout.alignment:Qt.AlignVCenter;Layout.preferredHeight:26*stage.u;Layout.minimumHeight:26*stage.u;Layout.maximumHeight:26*stage.u;padding:0;verticalAlignment:TextInput.AlignVCenter;enabled:root.engineReady&&!root.webActive;placeholderText:root.webActive?"Browse in "+root.playbackLabel:root.startingSonora?"Starting Sonora...":root.engineReady?"Search "+root.label(root.sourceName):root.engineAvailable?"Start Sonora from Music sources":"Play music in any compatible app";placeholderTextColor:"#d9ffffff";color:"#fff";font.pixelSize:12*stage.u;background:null;selectByMouse:true;onAccepted:if(text.trim()){root.run(["search","--type","song","--limit","15","--",text.trim()]);keyTarget.forceActiveFocus()}}
+ TextField{id:query;Layout.fillWidth:true;Layout.alignment:Qt.AlignVCenter;Layout.preferredHeight:26*stage.u;Layout.minimumHeight:26*stage.u;Layout.maximumHeight:26*stage.u;padding:0;verticalAlignment:TextInput.AlignVCenter;topPadding:0;bottomPadding:0;enabled:root.engineReady&&!root.webActive;placeholderText:root.webActive?"Browse in "+root.playbackLabel:root.startingSonora?"Starting Sonora...":root.engineReady?"Search "+root.label(root.sourceName):root.engineAvailable?"Start Sonora from Music sources":"Play music in any compatible app";placeholderTextColor:"#d9ffffff";color:"#fff";font.pixelSize:12*stage.u;background:null;selectByMouse:true;onAccepted:if(text.trim()){root.run(["search","--type","song","--limit","15","--",text.trim()]);keyTarget.forceActiveFocus()}}
  Tool{text:"↵";Layout.alignment:Qt.AlignVCenter;Layout.preferredWidth:26*stage.u;Layout.preferredHeight:26*stage.u;Layout.minimumHeight:26*stage.u;Layout.maximumHeight:26*stage.u;padding:0;hint:"Search · Enter";enabled:root.engineReady&&!root.webActive&&!cmd.running&&query.text.trim()!=="";onClicked:{root.run(["search","--type","song","--limit","15","--",query.text.trim()]);keyTarget.forceActiveFocus()}}
  }}
  Glass{id:playerBar;width:parent.width;height:44*stage.u;radius:height/2
