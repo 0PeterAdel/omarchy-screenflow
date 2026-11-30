@@ -7,9 +7,9 @@ Turn your desktop into a cinematic music experience: floating frosted-glass widg
 
 ## ScreenFlow in motion
 
-![Animated ScreenFlow preview](docs/demo/screenflow.gif)
+![HD animated ScreenFlow preview](docs/demo/screenflow.webp)
 
-[Watch the live MP4 preview](docs/demo/screenflow.mp4) · Live ScreenFlow on Omarchy with YouTube Music playback, real album covers, music providers, suggested-track scrolling and Appearance controls. Recorded on an empty workspace; audio and system bar omitted. Third-party album art and wallpaper belong to their respective rights holders.
+[Watch the live MP4 preview](docs/demo/screenflow.mp4) · [GIF version](docs/demo/screenflow.gif) · Live ScreenFlow on Omarchy with YouTube Music playback, real album covers, music providers, suggested-track scrolling and Appearance controls. Recorded on an empty workspace; audio and system bar omitted. Third-party album art and wallpaper belong to their respective rights holders.
 
 ## Screenshots
 
