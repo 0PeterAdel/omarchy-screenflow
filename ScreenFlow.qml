@@ -376,7 +376,8 @@ Item {
  id:rail
  width:214*stage.u;height:Math.max(160*stage.u,stage.height*.76-204*stage.u);transformOrigin:Item.TopLeft;scale:stage.widgetScale("rail",width,height);x:stage.wx("rail",width,scale);y:stage.wy("rail",height,scale)
  transform:Rotation{origin.x:0;origin.y:rail.height*.32;axis{x:0;y:1;z:0}angle:root.railPerspective?12:0;Behavior on angle{NumberAnimation{duration:300;easing.type:Easing.OutCubic}}}
- EdgeGlow{anchors.fill:parent;active:root.lights("rail");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
+ EdgeGlow{anchors.fill:parent;cornerRadius:14*stage.u;active:root.lights("rail");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
+ Rectangle{anchors.right:parent.right;anchors.top:parent.top;anchors.bottom:parent.bottom;anchors.topMargin:34*stage.u;anchors.bottomMargin:12*stage.u;width:1;color:"#13ffffff"}
  ColumnLayout{anchors.fill:parent;spacing:6*stage.u
  RowLayout{Layout.fillWidth:true;spacing:5*stage.u
  AlbumArt{Layout.preferredWidth:27*stage.u;Layout.preferredHeight:27*stage.u;url:root.art(root.paletteTrack)|| (root.player?root.player.trackArtUrl:"")}
@@ -424,7 +425,7 @@ Item {
  }
  }
  Item{id:flow;clip:true;width:620*stage.u;height:270*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("flow",width,height);x:stage.wx("flow",width,scale);y:stage.wy("flow",height,scale)
- EdgeGlow{anchors.fill:parent;active:root.lights("flow");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
+ EdgeGlow{anchors.fill:parent;cornerRadius:18*stage.u;active:root.lights("flow");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
  property real dragTravel:0
  property real dragOffset:drag.active?Math.max(-300*stage.u,Math.min(300*stage.u,dragTravel)):0
  DragHandler{
@@ -500,7 +501,7 @@ Item {
  Tool{text:"↵";Layout.alignment:Qt.AlignVCenter;Layout.preferredWidth:26*stage.u;Layout.preferredHeight:26*stage.u;Layout.minimumHeight:26*stage.u;Layout.maximumHeight:26*stage.u;padding:0;hint:"Search · Enter";enabled:root.engineReady&&!root.webActive&&!cmd.running&&query.text.trim()!=="";onClicked:{root.run(["search","--type","song","--limit","15","--",query.text.trim()]);keyTarget.forceActiveFocus()}}
  }}
  Glass{id:playerBar;width:parent.width;height:44*stage.u;radius:height/2
- EdgeGlow{anchors.fill:parent;active:root.lights("player");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
+ EdgeGlow{anchors.fill:parent;cornerRadius:playerBar.radius;active:root.lights("player");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
  RowLayout{anchors.fill:parent;anchors.leftMargin:7*stage.u;anchors.rightMargin:7*stage.u;anchors.topMargin:4*stage.u;anchors.bottomMargin:4*stage.u;spacing:1
  Tool{glyph:root.brandGlyph(root.webActive?root.playbackLabel:root.sourceName);hint:"Playback source · "+root.playbackLabel;onClicked:root.sourceMenu=!root.sourceMenu}
  Tool{glyph:"shuffle";enabled:root.webActive?!!root.player&&root.player.shuffleSupported:!!root.sonoraPlayer;hint:root.player&&root.player.shuffleSupported?(root.player.shuffle?"Shuffle on":"Shuffle off"):"Shuffle unavailable";onClicked:if(root.webActive)root.player.shuffle=!root.player.shuffle;else root.run(["shuffle","toggle"])}
