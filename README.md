@@ -106,3 +106,9 @@ No telemetry. Artwork requests go to the artwork host and are cached locally. Pr
 ### Audio lighting design references
 
 ScreenFlow's lightweight original implementation is informed by [Vibe](https://github.com/TattvaOrg/vibe) (GPL-3.0; adaptive bass onset detection and perimeter lighting), [CAVA](https://github.com/karlstav/cava) (MIT; audio smoothing), and [LedFx](https://github.com/LedFx/LedFx) (GPL-3.0; Bands, Wavelength and Energy effects). No upstream source files or external visualizer engines are bundled.
+
+### Favorites and provider library
+
+The compact heart in the playback bar reflects Sonora's current favorite state. Clicking it uses Sonora's documented `like on/off` command and checks the track identity and resulting state. The feature is unavailable for generic external MPRIS players. Sonora's current-track CLI is not an atomic ID-addressed favorite endpoint; a track change during a command may prevent confirmation.
+
+Selecting Sonora or a connected music service opens the library browser. Use Suggested, Playlists and Recent to browse existing suggested queue entries, saved playlists, and recent queue history without typing a search. The current playlist is prioritized if it appears in the saved library. The queue button toggles between this browser and the playing queue. Playlist playback links currently support YouTube Music and Spotify; unsupported or local IDs are omitted rather than guessed. This uses only Sonora's public CLI and does not fetch a provider's full personalized Home feed or maintain a separate listening history.
