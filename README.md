@@ -5,6 +5,12 @@ Turn your desktop into a cinematic music experience: floating frosted-glass widg
 <!-- screenflow-gallery:start -->
 ![ScreenFlow on Omarchy — centered clock and cinematic music overlay](preview.webp)
 
+## ScreenFlow in motion
+
+![Animated ScreenFlow preview](docs/demo/screenflow.gif)
+
+[Watch the MP4 preview](docs/demo/screenflow.mp4) · 10-second preview of the native QML interface, using synthetic tracks and original demo artwork. Shows cover flow, the bold clock, the glass rail, source selection and appearance controls. No personal listening history or screen recordings are included.
+
 ## Screenshots
 
 | Classic layout | Sunset cover flow |
