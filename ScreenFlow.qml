@@ -43,7 +43,8 @@ Item {
 
  property real audioLevel:0
  property real bassLevel:0
- property bool audioWanted:shown&&edgeEnabled&&!!player&&player.isPlaying
+ property bool desktopLightWanted:edgeEnabled&&edgeScope==="screen"&&!!player&&player.isPlaying
+ property bool audioWanted:edgeEnabled&&!!player&&player.isPlaying&&(shown||desktopLightWanted)
  property bool audioFailed:false
  property bool audioFresh:false
  property bool audioLive:audioWanted&&!audioFailed
@@ -62,14 +63,14 @@ Item {
  property string paletteRequested:""
  property string paletteDone:""
  function refreshPalette(){
-   if(!shown||accentMode!=="album"||paletteProbe.running||paletteKey===paletteDone)return
+   if((!shown&&!desktopLightWanted)||accentMode!=="album"||paletteProbe.running||paletteKey===paletteDone)return
    paletteRequested=paletteKey
    paletteProbe.command=["/usr/bin/python3",decodeURIComponent(Qt.resolvedUrl("album_palette.py").toString().replace(/^file:\/\//,"")),palettePrimary,paletteFallback]
    paletteProbe.running=true
  }
  onPaletteKeyChanged:Qt.callLater(refreshPalette)
  onAccentModeChanged:Qt.callLater(refreshPalette)
- Timer{interval:1800;repeat:true;running:root.shown&&root.accentMode==="album";triggeredOnStart:true;onTriggered:root.refreshPalette()}
+ Timer{interval:1800;repeat:true;running:(root.shown||root.desktopLightWanted)&&root.accentMode==="album";triggeredOnStart:true;onTriggered:root.refreshPalette()}
  Process{
  id:paletteProbe
  stdout:StdioCollector{id:paletteOut}
@@ -224,7 +225,7 @@ Item {
  function setRailPerspective(enabled:bool):void {root.railPerspective=enabled}
  function paletteStatus():string {return JSON.stringify({mode:root.accentMode,accent:String(root.edgeColor),album:String(root.albumAccent),ready:root.paletteDone===root.paletteKey})}
  function setAccent(mode:string):void {if(["album","blue","warm"].includes(mode))root.accentMode=mode}
- function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.glowActive,running:audioProbe.running,failed:root.audioFailed,rms:root.audioLevel,bass:root.bassLevel,strength:root.edgeStrength,scope:root.edgeScope,level:root.glowLevel})}
+ function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.glowActive,running:audioProbe.running,failed:root.audioFailed,rms:root.audioLevel,bass:root.bassLevel,strength:root.edgeStrength,scope:root.edgeScope,level:root.glowLevel,desktop:desktopLights.visible,musicOverlay:root.shown})}
  function configureLighting(enabled:bool,strength:real,scope:string):void {root.setLighting(enabled,strength,scope)}
  function currentMode():string {return root.playbackMode}
  function engineStatus():bool {return root.engineAvailable}
@@ -329,6 +330,19 @@ Item {
  background:Rectangle{radius:16;color:b.down?"#55ffffff":b.hovered?"#28ffffff":"transparent";border.width:b.visualFocus?1:0;border.color:"#bfffffff"}
  }
  PanelWindow{
+ id:desktopLights
+ // Independent visual-only layer, not the interactive music overlay.
+ visible:root.desktopLightWanted&&root.glowActive
+ anchors{left:true;right:true;top:true;bottom:true}
+ exclusionMode:ExclusionMode.Ignore
+ WlrLayershell.layer:WlrLayer.Top
+ WlrLayershell.namespace:"screenflow-edge-light"
+ WlrLayershell.keyboardFocus:WlrKeyboardFocus.None
+ mask:Region{width:0;height:0}
+ color:"transparent"
+ DesktopEdgeFlow{anchors.fill:parent;active:desktopLights.visible;level:root.glowLevel;strength:root.edgeStrength;colorTone:root.edgeColor}
+ }
+ PanelWindow{
  visible:root.shown
  anchors{left:true;right:true;top:true;bottom:true}
  exclusionMode:ExclusionMode.Ignore
@@ -336,7 +350,6 @@ Item {
  WlrLayershell.namespace:"screenflow-glass"
  WlrLayershell.keyboardFocus:root.shown?WlrKeyboardFocus.Exclusive:WlrKeyboardFocus.None
  color:"transparent"
- EdgeGlow{anchors.fill:parent;active:root.lights("screen");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
  MouseArea{anchors.fill:parent;onClicked:{if(root.sourceMenu||root.volumeOn){root.sourceMenu=false;root.volumeOn=false}else if(!root.editLayout)root.shown=false}}
  FocusScope{
  id:stage;anchors.fill:parent;focus:true
@@ -591,7 +604,7 @@ Item {
  Ink{text:"Scope";font.pixelSize:11}
  Tool{Layout.fillWidth:true;text:({screen:"Screen edges",rail:"Sidebar",flow:"Cover flow",player:"Player",all:"All widgets"})[root.edgeScope]||"Screen edges";hint:"Click to change lighting scope";onClicked:{let modes=["screen","rail","flow","player","all"];root.setLighting(true,root.edgeStrength,modes[(modes.indexOf(root.edgeScope)+1)%modes.length])}}
  }
- Ink{visible:root.sourceSettings&&root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:10;color:"#bcffffff";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?"Live speaker audio":"Waiting for playback"}
+ Ink{visible:root.sourceSettings&&root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:10;color:"#bcffffff";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?(root.edgeScope==="screen"?"Live desktop lighting":"Live speaker audio"):"Waiting for playback"}
  Tool{Layout.fillWidth:true;visible:root.engineAvailable;text:layoutPrefs.autoStartSonora?"Auto-start Sonora: On":"Auto-start Sonora: Off";onClicked:{
  layoutPrefs.autoStartSonora=!layoutPrefs.autoStartSonora;layoutPrefs.setValue("autoStartSonora",layoutPrefs.autoStartSonora);layoutPrefs.sync()
  if(layoutPrefs.autoStartSonora){root.autoLaunchAttempted=false;root.refreshEngine()}
