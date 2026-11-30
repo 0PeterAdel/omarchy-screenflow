@@ -195,7 +195,10 @@ Item {
  property string homeRequested:""
  property string homeError:""
  property int homeRetries:0
- property var homeTracks:homeData.provider===sourceName?(homeData[homeSection]||[]):[]
+ property var homeTracks:[]
+ function syncHomeTracks(){homeTracks=homeData.provider===sourceName?(homeData[homeSection]||[]):[]}
+ onHomeDataChanged:Qt.callLater(syncHomeTracks)
+ onHomeSectionChanged:Qt.callLater(syncHomeTracks)
  function browseSource(){
    if(!engineReady||webActive||cmd.running||favoritePending)return
    homeMode=true;searchMode=false;selected=0;homeError="";homeRetries=0
@@ -228,7 +231,7 @@ Item {
    }catch(e){root.homeError="Invalid library response"}
  }}
  Timer{id:libraryRetry;interval:1500;repeat:false;onTriggered:root.loadHome()}
- onSourceNameChanged:{homeData=({provider:"",suggested:[],recent:[],playlists:[]});currentState=({});if(homeMode){homeRetries=0;Qt.callLater(loadHome)}Qt.callLater(refreshCurrent)}
+ onSourceNameChanged:{homeTracks=[];homeData=({provider:"",suggested:[],recent:[],playlists:[]});currentState=({});if(homeMode){homeRetries=0;Qt.callLater(loadHome)}Qt.callLater(refreshCurrent)}
 
  property bool engineAvailable:false
  property bool engineReady:false
