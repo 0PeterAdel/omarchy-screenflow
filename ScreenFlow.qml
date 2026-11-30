@@ -204,7 +204,7 @@ Item {
  function run(a) { if(!engineReady||cmd.running)return; operation=a[0]; message="Working"; cmd.command=[engine,"--json"].concat(a); cmd.running=true }
  property var lyric: ({})
  property string clock: Qt.formatDateTime(new Date(),"hh:mm")
- function label(s){return ({youtube:"YouTube Music",spotify:"Spotify",apple:"Apple Music",tidal:"TIDAL",deezer:"Deezer"})[s]||s}
+ function label(s){return ({youtube:"YouTube Music",spotify:"Spotify",apple:"Apple Music",tidal:"TIDAL",deezer:"Deezer",subsonic:"Subsonic",jellyfin:"Jellyfin",plex:"Plex"})[s]||s}
  IpcHandler {
  target:"screenflowPlugin"
  function toggle():void {if(root.editLayout)root.finishEdit(true);root.shown=!root.shown;root.sourceMenu=false;root.volumeOn=false;if(root.shown)root.refreshEngine()}
@@ -214,6 +214,7 @@ Item {
  function selectedTitle():string {return root.tracks[root.selected]?root.tracks[root.selected].title:""}
  function hide():void {if(root.editLayout)root.finishEdit(true);root.shown=false}
  function providerMenu():void {root.sourceMenu=!root.sourceMenu}
+ function menuStatus():string {return JSON.stringify({visible:root.sourceMenu,appearance:root.sourceSettings})}
  function stepCard(n:int):void {root.step(n)}
  function trackCount():int {return root.tracks.length}
  function playSelected():void {root.pick(root.tracks[root.selected])}
@@ -549,86 +550,125 @@ Item {
  Ink{anchors.horizontalCenter:parent.horizontalCenter;text:root.playbackLabel+" · "+(root.playbackMode==="auto"?"Auto":"Manual");font.pixelSize:10*stage.u;color:"#d9ffffff"}
  Ink{anchors.horizontalCenter:parent.horizontalCenter;text:root.message;visible:!!root.message && root.message!=="Choose a source or search" && root.message!=="Done";color:"#d9ffffff";font.pixelSize:11*stage.u}
  }
- Glass{visible:root.sourceMenu;width:306*stage.u;height:Math.max(48,Math.min(sourceCol.implicitHeight+20*stage.u,Math.max(bars.y+playerBar.y*bars.scale-8,stage.height-bars.y-bars.height*bars.scale-8)));x:Math.max(8,Math.min(stage.width-width-8,bars.x));y:bars.y+playerBar.y*bars.scale>=height+8?bars.y+playerBar.y*bars.scale-height+1:Math.min(stage.height-height-8,bars.y+bars.height*bars.scale+4);z:25;color:"#b13c393b";radius:22*stage.u
- Flickable{anchors.fill:parent;anchors.margins:10*stage.u;contentWidth:width;contentHeight:sourceCol.implicitHeight;clip:true;boundsBehavior:Flickable.StopAtBounds;ScrollBar.vertical:ScrollBar{}
- ColumnLayout{id:sourceCol;width:parent.width;spacing:5
- Ink{Layout.fillWidth:true;text:"PLAYBACK TARGET";font.pixelSize:10;color:"#baffffff";leftPadding:9;topPadding:6;bottomPadding:4}
- Repeater{model:root.playbackTargets.filter(x=>x.mode!=="auto")
- delegate:Rectangle{
- required property var modelData
- Layout.fillWidth:true;Layout.preferredHeight:46*stage.u;radius:14
- color:root.playbackMode===modelData.mode?"#69ffffff":targetHover.containsMouse?"#35ffffff":"#18ffffff"
- border.width:root.playbackMode===modelData.mode?1:0;border.color:"#50ffffff"
- RowLayout{anchors.fill:parent;anchors.margins:8;spacing:9
- Rectangle{Layout.preferredWidth:28;Layout.preferredHeight:28;radius:8;color:modelData.color
- Glyph{anchors.centerIn:parent;width:16;height:16;glyph:root.brandGlyph(modelData.title)}}
- ColumnLayout{Layout.fillWidth:true;spacing:1
- Ink{Layout.fillWidth:true;text:modelData.title;font.bold:true;font.pixelSize:13}
- Ink{Layout.fillWidth:true;text:modelData.available?modelData.detail:"Offline";font.pixelSize:10;color:"#c5ffffff"}
+ Rectangle{
+ id:sourcePanel
+ visible:root.sourceMenu
+ property real u:stage.u
+ property real above:bars.y+playerBar.y*bars.scale-10*u
+ property real below:stage.height-bars.y-bars.height*bars.scale-10*u
+ width:Math.min(284*u,stage.width-16*u)
+ height:Math.min(440*u,Math.max(80*u,Math.max(above,below)),menuHead.height+sourceCol.implicitHeight+22*u)
+ x:Math.max(8*u,Math.min(stage.width-width-8*u,bars.x))
+ y:above>=height?above-height:Math.max(8*u,Math.min(stage.height-height-8*u,bars.y+bars.height*bars.scale+8*u))
+ z:25;radius:16*u;clip:true
+ color:"#fa191d25";border.width:1;border.color:"#38556574"
+ gradient:Gradient{GradientStop{position:0;color:"#fa242b35"} GradientStop{position:1;color:"#fc151922"}}
+ // Consume background clicks so the popup does not dismiss itself.
+ MouseArea{anchors.fill:parent;onClicked:mouse=>mouse.accepted=true}
+ Item{id:menuHead;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:10*sourcePanel.u;height:65*sourcePanel.u
+ RowLayout{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;height:25*sourcePanel.u;spacing:6*sourcePanel.u
+ Ink{Layout.fillWidth:true;text:"Music & appearance";font.pixelSize:14*sourcePanel.u;font.weight:Font.DemiBold}
+ Tool{text:"×";Layout.preferredWidth:24*sourcePanel.u;Layout.preferredHeight:24*sourcePanel.u;hint:"Close";onClicked:root.sourceMenu=false}
  }
- Ink{text:root.playbackMode===modelData.mode?"✓":"";font.pixelSize:14}
+ Rectangle{anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;height:29*sourcePanel.u;radius:8*sourcePanel.u;color:"#20101822"
+ RowLayout{anchors.fill:parent;anchors.margins:2*sourcePanel.u;spacing:2*sourcePanel.u
+ Repeater{model:[{name:"Sources",appearance:false},{name:"Appearance",appearance:true}]
+ delegate:Rectangle{required property var modelData
+ Layout.fillWidth:true;Layout.fillHeight:true;radius:6*sourcePanel.u;color:root.sourceSettings===modelData.appearance?"#354250":tabHover.containsMouse?"#26303a":"transparent"
+ Ink{anchors.centerIn:parent;text:modelData.name;font.pixelSize:11*sourcePanel.u;font.weight:root.sourceSettings===modelData.appearance?Font.DemiBold:Font.Normal;color:root.sourceSettings===modelData.appearance?"#ffffff":"#bac4d0"}
+ MouseArea{id:tabHover;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.sourceSettings=modelData.appearance;menuScroll.contentY=0}}
+ }}}
+ }}
+ Flickable{id:menuScroll;anchors.top:menuHead.bottom;anchors.topMargin:5*sourcePanel.u;anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.leftMargin:10*sourcePanel.u;anchors.rightMargin:10*sourcePanel.u;anchors.bottomMargin:8*sourcePanel.u
+ contentWidth:width;contentHeight:sourceCol.implicitHeight;clip:true;boundsBehavior:Flickable.StopAtBounds
+ ScrollBar.vertical:ScrollBar{policy:ScrollBar.AsNeeded;width:3*sourcePanel.u}
+ ColumnLayout{id:sourceCol;width:menuScroll.width;spacing:5*sourcePanel.u
+ // Sources tab
+ ColumnLayout{visible:!root.sourceSettings;Layout.fillWidth:true;spacing:4*sourcePanel.u
+ Ink{Layout.fillWidth:true;text:"PLAYBACK TARGET";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:4*sourcePanel.u;bottomPadding:2*sourcePanel.u}
+ Repeater{model:root.playbackTargets
+ delegate:Rectangle{required property var modelData
+ property bool chosen:root.playbackMode===modelData.mode
+ Layout.fillWidth:true;Layout.preferredHeight:34*sourcePanel.u;radius:7*sourcePanel.u
+ color:chosen?"#354350":targetHover.containsMouse?"#29323d":"#222a34"
+ border.width:chosen?1:0;border.color:"#7293b5"
+ RowLayout{anchors.fill:parent;anchors.margins:5*sourcePanel.u;spacing:7*sourcePanel.u
+ Rectangle{Layout.preferredWidth:22*sourcePanel.u;Layout.preferredHeight:22*sourcePanel.u;radius:6*sourcePanel.u;color:modelData.color
+ Glyph{anchors.centerIn:parent;width:13*sourcePanel.u;height:13*sourcePanel.u;glyph:root.brandGlyph(modelData.title)}}
+ Ink{Layout.fillWidth:true;text:modelData.title;font.weight:Font.DemiBold;font.pixelSize:11*sourcePanel.u}
+ Ink{text:modelData.available?modelData.detail:"Offline";font.pixelSize:9*sourcePanel.u;color:"#b2becc";Layout.maximumWidth:78*sourcePanel.u}
+ Ink{text:chosen?"✓":"";font.pixelSize:11*sourcePanel.u;color:"#b8d8ff";Layout.preferredWidth:12*sourcePanel.u}
  }
  MouseArea{id:targetHover;anchors.fill:parent;enabled:modelData.available;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:root.selectPlayback(modelData.mode)}
- }
- }
- Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#25ffffff"}
- Ink{Layout.fillWidth:true;text:"SONORA MUSIC SOURCES";font.pixelSize:10;color:"#baffffff";leftPadding:9;topPadding:6;bottomPadding:4}
+ }}
+ Ink{Layout.fillWidth:true;visible:root.providers.length>0;text:"MUSIC SERVICES";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:6*sourcePanel.u;bottomPadding:2*sourcePanel.u}
+ GridLayout{Layout.fillWidth:true;columns:2;columnSpacing:5*sourcePanel.u;rowSpacing:4*sourcePanel.u
  Repeater{model:root.providers
- delegate:Rectangle{
- required property var modelData
- Layout.fillWidth:true;Layout.preferredHeight:46*stage.u;radius:14;color:modelData.current&&root.playbackMode==="sonora"?"#69ffffff":providerHover.containsMouse?"#35ffffff":"#18ffffff"
- border.width:modelData.current&&root.playbackMode==="sonora"?1:0;border.color:"#4affffff"
- RowLayout{anchors.fill:parent;anchors.margins:9;spacing:9
- Rectangle{Layout.preferredWidth:28;Layout.preferredHeight:28;radius:8;color:root.sourceColor(modelData.slug)
- Glyph{anchors.centerIn:parent;width:17;height:17;glyph:root.brandGlyph(modelData.slug);ink:"white"}}
- ColumnLayout{Layout.fillWidth:true;spacing:1
- Ink{Layout.fillWidth:true;text:root.label(modelData.slug);font.pixelSize:14;font.bold:true}
- Ink{Layout.fillWidth:true;text:modelData.current?"Current source":modelData.stored?"Connected":"Connect account";font.pixelSize:10;color:"#baffffff"}
+ delegate:Rectangle{required property var modelData
+ property bool chosen:!!modelData.current
+ Layout.fillWidth:true;Layout.preferredWidth:120*sourcePanel.u;Layout.minimumWidth:0;Layout.preferredHeight:42*sourcePanel.u;radius:7*sourcePanel.u
+ color:chosen?"#354350":providerHover.containsMouse?"#2e3844":"#222a34"
+ border.width:chosen?1:0;border.color:"#7293b5"
+ RowLayout{anchors.fill:parent;anchors.margins:5*sourcePanel.u;spacing:5*sourcePanel.u
+ Rectangle{Layout.preferredWidth:21*sourcePanel.u;Layout.preferredHeight:21*sourcePanel.u;radius:6*sourcePanel.u;color:root.sourceColor(modelData.slug)
+ Glyph{anchors.centerIn:parent;width:13*sourcePanel.u;height:13*sourcePanel.u;glyph:root.brandGlyph(modelData.slug);ink:"white"}}
+ ColumnLayout{Layout.fillWidth:true;Layout.minimumWidth:0;spacing:1
+ Ink{Layout.fillWidth:true;text:root.label(modelData.slug);font.pixelSize:10*sourcePanel.u;font.weight:Font.DemiBold}
+ Ink{Layout.fillWidth:true;text:modelData.current?"Active":modelData.stored?"Connected":"Connect";font.pixelSize:9*sourcePanel.u;color:modelData.current?"#acd2ff":"#a7b2bf"}
  }
- Ink{text:modelData.current&&root.playbackMode==="sonora"?"✓":"›";font.pixelSize:15;color:"#d9ffffff"}
  }
- MouseArea{id:providerHover;anchors.fill:parent;hoverEnabled:true;onClicked:{root.selectPlayback("sonora");if(modelData.stored)root.run(["provider",modelData.slug]);else{root.shown=false;Quickshell.execDetached([root.engine])}}}
- }}
- Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#25ffffff"}
- Rectangle{Layout.fillWidth:true;Layout.preferredHeight:44*stage.u;radius:12;color:root.playbackMode==="auto"?"#69ffffff":autoHover.containsMouse?"#35ffffff":"#18ffffff"
- RowLayout{anchors.fill:parent;anchors.margins:10;spacing:10
- Ink{text:"✦";font.pixelSize:19} Ink{Layout.fillWidth:true;text:"Automatic";font.bold:true;font.pixelSize:14} Ink{text:root.playbackMode==="auto"?"✓":"";font.pixelSize:14}}
- MouseArea{id:autoHover;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:root.selectPlayback("auto")}}
- Tool{Layout.fillWidth:true;visible:root.webActive&&!!root.player&&root.player.canRaise;text:"Open active player";onClicked:{root.player.raise();root.shown=false}}
- Tool{Layout.fillWidth:true;text:"Customize widgets  (Ctrl+E)";onClicked:root.startEdit()}
- Tool{Layout.fillWidth:true;text:root.sourceSettings?"Hide appearance settings":"Appearance settings";onClicked:root.sourceSettings=!root.sourceSettings}
- RowLayout{visible:root.sourceSettings;Layout.fillWidth:true;spacing:5
- Ink{Layout.fillWidth:true;text:"Accent";font.pixelSize:12}
- Repeater{model:[{m:"album",t:"Auto",c:root.albumAccent},{m:"blue",t:"Blue",c:"#65a8ff"},{m:"warm",t:"Warm",c:"#ffae69"}]
- delegate:Rectangle{required property var modelData;Layout.preferredWidth:52;Layout.preferredHeight:28;radius:8;color:root.accentMode===modelData.m?"#44ffffff":"#12ffffff";border.color:root.accentMode===modelData.m?modelData.c:"#22ffffff";border.width:1
- Row{anchors.centerIn:parent;spacing:4;Rectangle{width:8;height:8;radius:4;color:modelData.c;anchors.verticalCenter:parent.verticalCenter} Ink{text:modelData.t;font.pixelSize:10}}
- MouseArea{anchors.fill:parent;cursorShape:Qt.PointingHandCursor;onClicked:root.accentMode=modelData.m}}
- }}
- Tool{visible:root.sourceSettings;Layout.fillWidth:true;text:root.railPerspective?"Sidebar: Perspective":"Sidebar: Flat";onClicked:root.railPerspective=!root.railPerspective}
- Tool{visible:root.sourceSettings;Layout.fillWidth:true;text:root.edgeEnabled?"Audio reactive lighting: On":"Audio reactive lighting: Off";onClicked:root.setLighting(!root.edgeEnabled,root.edgeStrength,root.edgeScope)}
- RowLayout{visible:root.sourceSettings&&root.edgeEnabled;Layout.fillWidth:true
- Ink{text:"Strength";font.pixelSize:11}
- Slider{Layout.fillWidth:true;from:.15;to:1;stepSize:.05;value:root.edgeStrength;onMoved:{root.edgeStrength=value;root.saveLighting()}}
- Ink{text:Math.round(root.edgeStrength*100)+"%";font.pixelSize:10}
- }
- RowLayout{visible:root.sourceSettings&&root.edgeEnabled;Layout.fillWidth:true
- Ink{text:"Scope";font.pixelSize:11}
- Tool{Layout.fillWidth:true;text:({screen:"Screen edges",rail:"Sidebar",flow:"Cover flow",player:"Player",all:"All widgets"})[root.edgeScope]||"Screen edges";hint:"Click to change lighting scope";onClicked:{let modes=["screen","rail","flow","player","all"];root.setLighting(true,root.edgeStrength,modes[(modes.indexOf(root.edgeScope)+1)%modes.length])}}
- }
- RowLayout{visible:root.sourceSettings&&root.edgeEnabled&&root.edgeScope==="screen";Layout.fillWidth:true
- Ink{text:"Style";font.pixelSize:11}
- Tool{Layout.fillWidth:true;text:({orbit:"Beat Orbit",spectrum:"Spectrum Bars",aurora:"Spectral Aurora",corners:"Corner Bloom"})[root.edgeStyle]||"Beat Orbit";hint:"Click to change desktop lighting style";onClicked:root.setEdgeStyle(root.lightingStyles[(root.lightingStyles.indexOf(root.edgeStyle)+1)%root.lightingStyles.length])}
- }
- Ink{visible:root.sourceSettings&&root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:10;color:"#bcffffff";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?(root.edgeScope==="screen"?"Live desktop lighting":"Live speaker audio"):"Waiting for playback"}
- Tool{Layout.fillWidth:true;visible:root.engineAvailable;text:layoutPrefs.autoStartSonora?"Auto-start Sonora: On":"Auto-start Sonora: Off";onClicked:{
- layoutPrefs.autoStartSonora=!layoutPrefs.autoStartSonora;layoutPrefs.setValue("autoStartSonora",layoutPrefs.autoStartSonora);layoutPrefs.sync()
- if(layoutPrefs.autoStartSonora){root.autoLaunchAttempted=false;root.refreshEngine()}
- }}
- Tool{Layout.fillWidth:true;visible:root.engineAvailable;text:root.startingSonora?"Starting Sonora...":root.engineReady?"Open Sonora":"Start Sonora";enabled:!root.startingSonora;onClicked:{
- if(root.engineReady){root.shown=false;Quickshell.execDetached([root.engine])}
- else root.startSonora()
- }}
+ MouseArea{id:providerHover;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selectPlayback("sonora");if(modelData.stored)root.run(["provider",modelData.slug]);else{root.shown=false;Quickshell.execDetached([root.engine])}}}
  }}}
+ Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#33434e5e"}
+ RowLayout{Layout.fillWidth:true;spacing:3*sourcePanel.u
+ Tool{Layout.fillWidth:true;Layout.preferredHeight:28*sourcePanel.u;visible:root.engineAvailable;text:root.startingSonora?"Starting…":root.engineReady?"Open Sonora":"Start Sonora";enabled:!root.startingSonora;onClicked:{if(root.engineReady){root.shown=false;Quickshell.execDetached([root.engine])}else root.startSonora()}}
+ Tool{Layout.fillWidth:true;Layout.preferredHeight:28*sourcePanel.u;visible:root.webActive&&!!root.player&&root.player.canRaise;text:"Open player";onClicked:{root.player.raise();root.shown=false}}
+ Tool{Layout.fillWidth:true;Layout.preferredHeight:28*sourcePanel.u;text:"Appearance ›";onClicked:{root.sourceSettings=true;menuScroll.contentY=0}}
+ }
+ }
+ // Appearance tab
+ ColumnLayout{visible:root.sourceSettings;Layout.fillWidth:true;spacing:5*sourcePanel.u
+ Ink{Layout.fillWidth:true;text:"DESKTOP LIGHTING";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:4*sourcePanel.u}
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Audio reactive";font.pixelSize:11*sourcePanel.u}
+ Switch{checked:root.edgeEnabled;onToggled:root.setLighting(checked,root.edgeStrength,root.edgeScope)}
+ }
+ RowLayout{visible:root.edgeEnabled;Layout.fillWidth:true
+ Ink{text:"Style";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
+ ComboBox{Layout.fillWidth:true;Layout.preferredHeight:30*sourcePanel.u;visible:root.edgeScope==="screen";model:["Beat Orbit","Spectrum Bars","Spectral Aurora","Corner Bloom"];currentIndex:Math.max(0,root.lightingStyles.indexOf(root.edgeStyle));onActivated:index=>root.setEdgeStyle(root.lightingStyles[index])}
+ Ink{visible:root.edgeScope!=="screen";text:"Widget glow";font.pixelSize:11*sourcePanel.u;color:"#a3b0bf"}
+ }
+ RowLayout{visible:root.edgeEnabled;Layout.fillWidth:true
+ Ink{text:"Scope";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
+ ComboBox{Layout.fillWidth:true;Layout.preferredHeight:30*sourcePanel.u;property var scopes:["screen","rail","flow","player","all"];model:["Screen edges","Sidebar","Cover flow","Player","All widgets"];currentIndex:Math.max(0,scopes.indexOf(root.edgeScope));onActivated:index=>root.setLighting(true,root.edgeStrength,scopes[index])}
+ }
+ RowLayout{visible:root.edgeEnabled;Layout.fillWidth:true
+ Ink{text:"Strength";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
+ Slider{Layout.fillWidth:true;Layout.preferredHeight:26*sourcePanel.u;from:.15;to:1;stepSize:.05;value:root.edgeStrength;onMoved:{root.edgeStrength=value;root.saveLighting()}}
+ Ink{text:Math.round(root.edgeStrength*100)+"%";font.pixelSize:10*sourcePanel.u}
+ }
+ Ink{visible:root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:9*sourcePanel.u;color:root.audioFailed?"#ffad95":"#a3b0bf";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?"Live speaker audio":"Waiting for playback"}
+ Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#33434e5e"}
+ Ink{Layout.fillWidth:true;text:"WIDGETS & PLAYER";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:2*sourcePanel.u}
+ RowLayout{Layout.fillWidth:true;spacing:4*sourcePanel.u
+ Ink{text:"Accent";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
+ Repeater{model:[{m:"album",t:"Auto",c:root.albumAccent},{m:"blue",t:"Blue",c:"#65a8ff"},{m:"warm",t:"Warm",c:"#ffae69"}]
+ delegate:Rectangle{required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:25*sourcePanel.u;radius:6*sourcePanel.u;color:root.accentMode===modelData.m?"#354350":"#222a34";border.color:root.accentMode===modelData.m?modelData.c:"#33434e5e";border.width:1
+ Row{anchors.centerIn:parent;spacing:4*sourcePanel.u;Rectangle{width:7*sourcePanel.u;height:7*sourcePanel.u;radius:4*sourcePanel.u;color:modelData.c;anchors.verticalCenter:parent.verticalCenter} Ink{text:modelData.t;font.pixelSize:9*sourcePanel.u}}
+ MouseArea{anchors.fill:parent;cursorShape:Qt.PointingHandCursor;onClicked:root.accentMode=modelData.m}
+ }}}
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Sidebar perspective";font.pixelSize:11*sourcePanel.u}
+ Switch{checked:root.railPerspective;onToggled:root.railPerspective=checked}
+ }
+ RowLayout{visible:root.engineAvailable;Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Auto-start Sonora";font.pixelSize:11*sourcePanel.u}
+ Switch{checked:layoutPrefs.autoStartSonora;onToggled:{layoutPrefs.autoStartSonora=checked;layoutPrefs.setValue("autoStartSonora",checked);layoutPrefs.sync();if(checked){root.autoLaunchAttempted=false;root.refreshEngine()}}}
+ }
+ Tool{Layout.fillWidth:true;Layout.preferredHeight:28*sourcePanel.u;text:"Customize widgets  ›";onClicked:root.startEdit()}
+ }
+ }}
+ }
  Glass{visible:root.volumeOn;x:Math.max(8,bars.x+bars.width*bars.scale-width);y:bars.y>=height+16?bars.y-height-8:Math.min(stage.height-height-8,bars.y+bars.height*bars.scale+4);width:170*stage.u;height:48*stage.u;z:26;color:"#bd292529"
  Slider{anchors.fill:parent;anchors.margins:8;from:0;to:1;value:root.player?root.player.volume:0;enabled:!!root.player&&root.player.volumeSupported;onMoved:if(root.player&&root.player.volumeSupported)root.player.volume=value}}
  Item{
