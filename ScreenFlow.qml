@@ -43,6 +43,9 @@ Item {
 
  property real audioLevel:0
  property real bassLevel:0
+ property int beatSerial:0
+ property real beatPower:0
+ property real beatInterval:.5
  property bool desktopLightWanted:edgeEnabled&&edgeScope==="screen"&&!!player&&player.isPlaying
  property bool audioWanted:edgeEnabled&&!!player&&player.isPlaying&&(shown||desktopLightWanted)
  property bool audioFailed:false
@@ -89,7 +92,7 @@ Item {
  id:audioProbe
  running:root.audioLive
  command:["/usr/bin/python3",decodeURIComponent(Qt.resolvedUrl("audio_levels.py").toString().replace(/^file:\/\//,""))]
- stdout:SplitParser{onRead:data=>{try{let a=JSON.parse(data);if(root.audioLive&&Array.isArray(a)&&a.length===2&&a.every(Number.isFinite)){root.audioLevel=Math.max(0,Math.min(1,a[0]));root.bassLevel=Math.max(0,Math.min(1,a[1]));root.audioFresh=true;audioWatchdog.restart()}}catch(e){}}}
+ stdout:SplitParser{onRead:data=>{try{let a=JSON.parse(data);if(root.audioLive&&Array.isArray(a)&&a.length===4&&a.every(Number.isFinite)){root.audioLevel=Math.max(0,Math.min(1,a[0]));root.bassLevel=Math.max(0,Math.min(1,a[1]));root.audioFresh=true;audioWatchdog.restart();if(a[2]>0){root.beatPower=Math.max(0,Math.min(1,a[2]));root.beatInterval=Math.max(.25,Math.min(1.25,a[3]));root.beatSerial++}}}catch(e){}}}
  onExited:(code,status)=>{root.audioFresh=false;root.audioLevel=0;root.bassLevel=0;if(root.audioWanted)root.audioFailed=true}
  }
 
@@ -225,7 +228,7 @@ Item {
  function setRailPerspective(enabled:bool):void {root.railPerspective=enabled}
  function paletteStatus():string {return JSON.stringify({mode:root.accentMode,accent:String(root.edgeColor),album:String(root.albumAccent),ready:root.paletteDone===root.paletteKey})}
  function setAccent(mode:string):void {if(["album","blue","warm"].includes(mode))root.accentMode=mode}
- function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.glowActive,running:audioProbe.running,failed:root.audioFailed,rms:root.audioLevel,bass:root.bassLevel,strength:root.edgeStrength,scope:root.edgeScope,level:root.glowLevel,desktop:desktopLights.visible,musicOverlay:root.shown})}
+ function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.glowActive,running:audioProbe.running,failed:root.audioFailed,rms:root.audioLevel,bass:root.bassLevel,strength:root.edgeStrength,scope:root.edgeScope,level:root.glowLevel,desktop:desktopLights.visible,musicOverlay:root.shown,beats:root.beatSerial,beatPower:root.beatPower,beatInterval:root.beatInterval})}
  function configureLighting(enabled:bool,strength:real,scope:string):void {root.setLighting(enabled,strength,scope)}
  function currentMode():string {return root.playbackMode}
  function engineStatus():bool {return root.engineAvailable}
@@ -340,7 +343,7 @@ Item {
  WlrLayershell.keyboardFocus:WlrKeyboardFocus.None
  mask:Region{width:0;height:0}
  color:"transparent"
- DesktopEdgeFlow{anchors.fill:parent;active:desktopLights.visible;level:root.glowLevel;strength:root.edgeStrength;colorTone:root.edgeColor}
+ DesktopEdgeFlow{anchors.fill:parent;active:desktopLights.visible;level:root.glowLevel;strength:root.edgeStrength;colorTone:root.edgeColor;beatSerial:root.beatSerial;beatPower:root.beatPower;beatInterval:root.beatInterval}
  }
  PanelWindow{
  visible:root.shown
