@@ -3,7 +3,11 @@
 Turn your desktop into a cinematic music experience: floating frosted-glass widgets, animated album art, adaptive colors, and automatic media control. Built natively for the Omarchy shell with QML, Quickshell and MPRIS. Independent project; not affiliated with Omarchy, ScreenPlayer or music providers.
 
 <!-- screenflow-gallery:start -->
-![ScreenFlow on Omarchy — sunset cover flow](docs/screenshots/sunset-coverflow.webp)
+## ScreenFlow in motion
+
+[![Live ScreenFlow preview](docs/demo/screenflow.gif)](docs/demo/screenflow.mp4)
+
+[Watch the live MP4 preview](docs/demo/screenflow.mp4) · Live YouTube Music playback, real cover art, provider selection, suggested tracks and Appearance settings in the development version. The preview includes features that are not yet in the marketplace candidate. Third-party album artwork and wallpaper belong to their respective rights holders.
 
 ## Screenshots
 
