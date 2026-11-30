@@ -18,11 +18,16 @@ Item {
  function open(payloadJson){shown=true;if(!startingSonora)autoLaunchAttempted=false;refreshEngine()}
  function close(){if(editLayout)finishEdit(true);sourceMenu=false;volumeOn=false;shown=false}
  function toggle(){if(shown)close();else open("{}")}
- property bool edgeEnabled:false
+ property alias edgeEnabled:layoutPrefs.edgeEnabled
+ property alias edgeStrength:layoutPrefs.edgeStrength
+ property alias edgeScope:layoutPrefs.edgeScope
+ function saveLighting(){layoutPrefs.setValue("edgeEnabled",edgeEnabled);layoutPrefs.setValue("edgeStrength",edgeStrength);layoutPrefs.setValue("edgeScope",edgeScope);layoutPrefs.sync()}
+ function setLighting(on,strength,scope){edgeEnabled=on;edgeStrength=Math.max(.15,Math.min(1,strength));if(["screen","rail","flow","player","all"].includes(scope))edgeScope=scope;saveLighting()}
+ function lights(n){return glowActive&&(edgeScope===n||(edgeScope==="all"&&n!=="screen"))}
  property bool railPerspective:true
  property bool sourceSettings:false
  property bool editLayout:false
- Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false}
+ Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen"}
  function decodeLayout(raw){try{let a=JSON.parse(raw);return a&&typeof a==="object"&&!Array.isArray(a)?a:({})}catch(e){return ({})}}
  property var layoutDraft:decodeLayout(layoutPrefs.layoutJson)
  function widgetConfig(name){let a=layoutDraft[name]||{};return {dx:isFinite(a.dx)?Number(a.dx):0,dy:isFinite(a.dy)?Number(a.dy):0,s:isFinite(a.s)?Math.max(.65,Math.min(1.35,Number(a.s))):1}}
@@ -38,7 +43,14 @@ Item {
 
  property real audioLevel:0
  property real bassLevel:0
- property bool audioLive:shown&&edgeEnabled&&!!player&&player.isPlaying
+ property bool audioWanted:shown&&edgeEnabled&&!!player&&player.isPlaying
+ property bool audioFailed:false
+ property bool audioFresh:false
+ property bool audioLive:audioWanted&&!audioFailed
+ property bool glowActive:audioLive&&audioFresh
+ property real glowLevel:Math.min(1,audioLevel*.42+bassLevel*.78)
+ onAudioWantedChanged:audioFailed=false
+ Timer{id:audioWatchdog;interval:1000;repeat:false;onTriggered:{root.audioFresh=false;root.audioLevel=0;root.bassLevel=0}}
  property string accentMode:"album"
  property color albumAccent:"#65a8ff"
  property color edgeColor:accentMode==="album"?albumAccent:accentMode==="warm"?"#ffae69":"#65a8ff"
@@ -71,13 +83,13 @@ Item {
  }
  function accentAlpha(a){return Qt.rgba(edgeColor.r,edgeColor.g,edgeColor.b,a)}
 
- onAudioLiveChanged:if(!audioLive){audioLevel=0;bassLevel=0}
+ onAudioLiveChanged:if(!audioLive){audioWatchdog.stop();audioFresh=false;audioLevel=0;bassLevel=0}
  Process {
  id:audioProbe
  running:root.audioLive
  command:["/usr/bin/python3",decodeURIComponent(Qt.resolvedUrl("audio_levels.py").toString().replace(/^file:\/\//,""))]
- stdout:SplitParser{onRead:data=>{try{let a=JSON.parse(data);root.audioLevel=a[0];root.bassLevel=a[1]}catch(e){}}}
- onExited:(code,status)=>{root.audioLevel=0;root.bassLevel=0}
+ stdout:SplitParser{onRead:data=>{try{let a=JSON.parse(data);if(root.audioLive&&Array.isArray(a)&&a.length===2&&a.every(Number.isFinite)){root.audioLevel=Math.max(0,Math.min(1,a[0]));root.bassLevel=Math.max(0,Math.min(1,a[1]));root.audioFresh=true;audioWatchdog.restart()}}catch(e){}}}
+ onExited:(code,status)=>{root.audioFresh=false;root.audioLevel=0;root.bassLevel=0;if(root.audioWanted)root.audioFailed=true}
  }
 
  property string engine: decodeURIComponent(Qt.resolvedUrl("sonora-engine").toString().replace(/^file:\/\//,""))
@@ -212,7 +224,8 @@ Item {
  function setRailPerspective(enabled:bool):void {root.railPerspective=enabled}
  function paletteStatus():string {return JSON.stringify({mode:root.accentMode,accent:String(root.edgeColor),album:String(root.albumAccent),ready:root.paletteDone===root.paletteKey})}
  function setAccent(mode:string):void {if(["album","blue","warm"].includes(mode))root.accentMode=mode}
- function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.audioLive,rms:root.audioLevel,bass:root.bassLevel})}
+ function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.glowActive,running:audioProbe.running,failed:root.audioFailed,rms:root.audioLevel,bass:root.bassLevel,strength:root.edgeStrength,scope:root.edgeScope,level:root.glowLevel})}
+ function configureLighting(enabled:bool,strength:real,scope:string):void {root.setLighting(enabled,strength,scope)}
  function currentMode():string {return root.playbackMode}
  function engineStatus():bool {return root.engineAvailable}
  function engineReadyStatus():bool {return root.engineReady}
@@ -323,7 +336,7 @@ Item {
  WlrLayershell.namespace:"screenflow-glass"
  WlrLayershell.keyboardFocus:root.shown?WlrKeyboardFocus.Exclusive:WlrKeyboardFocus.None
  color:"transparent"
- EdgeGlow{anchors.fill:parent;active:root.audioLive;level:root.bassLevel;colorTone:root.edgeColor}
+ EdgeGlow{anchors.fill:parent;active:root.lights("screen");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
  MouseArea{anchors.fill:parent;onClicked:{if(root.sourceMenu||root.volumeOn){root.sourceMenu=false;root.volumeOn=false}else if(!root.editLayout)root.shown=false}}
  FocusScope{
  id:stage;anchors.fill:parent;focus:true
@@ -361,19 +374,20 @@ Item {
  }
  Item{
  id:rail
- width:225*stage.u;height:Math.max(160*stage.u,stage.height*.76-204*stage.u);transformOrigin:Item.TopLeft;scale:stage.widgetScale("rail",width,height);x:stage.wx("rail",width,scale);y:stage.wy("rail",height,scale)
- transform:Rotation{origin.x:0;origin.y:rail.height*.32;axis{x:0;y:1;z:0}angle:root.railPerspective?18:0;Behavior on angle{NumberAnimation{duration:300;easing.type:Easing.OutCubic}}}
- ColumnLayout{anchors.fill:parent;spacing:5*stage.u
- RowLayout{Layout.fillWidth:true
- AlbumArt{Layout.preferredWidth:32*stage.u;Layout.preferredHeight:32*stage.u;url:root.player?root.player.trackArtUrl:""}
+ width:214*stage.u;height:Math.max(160*stage.u,stage.height*.76-204*stage.u);transformOrigin:Item.TopLeft;scale:stage.widgetScale("rail",width,height);x:stage.wx("rail",width,scale);y:stage.wy("rail",height,scale)
+ transform:Rotation{origin.x:0;origin.y:rail.height*.32;axis{x:0;y:1;z:0}angle:root.railPerspective?12:0;Behavior on angle{NumberAnimation{duration:300;easing.type:Easing.OutCubic}}}
+ EdgeGlow{anchors.fill:parent;active:root.lights("rail");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
+ ColumnLayout{anchors.fill:parent;spacing:6*stage.u
+ RowLayout{Layout.fillWidth:true;spacing:5*stage.u
+ AlbumArt{Layout.preferredWidth:27*stage.u;Layout.preferredHeight:27*stage.u;url:root.art(root.paletteTrack)|| (root.player?root.player.trackArtUrl:"")}
  ColumnLayout{Layout.fillWidth:true;spacing:1
- Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?"Up Next":"Now playing"):root.searchMode&&root.hits.length?"Search results":"Continue Playing";font.bold:true;font.pixelSize:12*stage.u}
- Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?root.playbackLabel+" - Live queue":root.playbackLabel):root.searchMode&&root.hits.length?root.label(root.sourceName):"Your listening queue";font.pixelSize:10*stage.u;color:"#d1ffffff"}
+ Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?"Up Next":"Now playing"):root.searchMode&&root.hits.length?"Search results":"Continue Playing";font.bold:true;font.pixelSize:11.5*stage.u}
+ Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?root.playbackLabel+" - Live queue":root.playbackLabel):root.searchMode&&root.hits.length?root.label(root.sourceName):"Your listening queue";font.pixelSize:9.5*stage.u;color:"#baffffff"}
  }
- Tool{text:root.player&&root.player.isPlaying?"Ⅱ":"▶";hint:"Play / Pause";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.playPause()}
- Tool{text:"↻";hint:"Refresh Sonora queue";enabled:root.engineReady&&!root.webActive;onClicked:if(!qp.running)qp.running=true}
+ Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;glyph:root.player&&root.player.isPlaying?"pause":"play";hint:"Play / Pause";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.playPause()}
+ Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;text:"↻";hint:"Refresh Sonora queue";enabled:root.engineReady&&!root.webActive;onClicked:if(!qp.running)qp.running=true}
  }
- ListView{id:list;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4*stage.u;model:root.tracks
+ ListView{id:list;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:3*stage.u;model:root.tracks
  keyNavigationEnabled:false
  boundsBehavior:Flickable.StopAtBounds
  flickDeceleration:1800
@@ -381,19 +395,27 @@ Item {
  currentIndex:root.tracks.length?root.selected:-1
  Connections{target:root;function onSelectedChanged(){if(root.tracks.length)Qt.callLater(()=>list.positionViewAtIndex(root.selected,ListView.Contain))}}
  delegate:Rectangle{required property var modelData;required property int index
- id:railRow;property bool current:root.isCurrent(modelData);width:list.width;height:(railRow.current?60:42)*stage.u;radius:10*stage.u;clip:true
- color:railRow.current?"#a378716e":area.containsMouse?"#65333135":index===root.selected?"#382d292c":"#33221f23";border.width:railRow.current?1:index===root.selected?.7:0;border.color:current?root.accentAlpha(.92):"#42ffffff";opacity:railRow.current||index===root.selected?1:Math.max(.78,1-index*.018)
- Rectangle{anchors.fill:parent;anchors.margins:1;radius:railRow.radius-1;visible:railRow.current;gradient:Gradient{GradientStop{position:0;color:"#44ffffff"} GradientStop{position:.55;color:"#08ffffff"} GradientStop{position:1;color:root.accentAlpha(.25)}}}
- Rectangle{anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.margins:2;height:1.5;radius:1;visible:railRow.current;opacity:root.audioLive?.55+root.bassLevel*.45:.55;gradient:Gradient{orientation:Gradient.Horizontal;GradientStop{position:0;color:root.accentAlpha(0)} GradientStop{position:.5;color:root.edgeColor} GradientStop{position:1;color:root.accentAlpha(0)}}}
-
- RowLayout{anchors.fill:parent;anchors.margins:9*stage.u;spacing:9*stage.u
- AlbumArt{Layout.preferredWidth:33*stage.u;Layout.preferredHeight:33*stage.u;url:root.art(modelData);fallback:root.fallbackArt(modelData)}
- ColumnLayout{Layout.fillWidth:true;spacing:3
- Ink{Layout.fillWidth:true;text:modelData.title||"Unknown";font.bold:railRow.current;font.pixelSize:12*stage.u;color:railRow.current?Qt.lighter(root.edgeColor,1.35):"#f5f2f0"}
- Ink{Layout.fillWidth:true;text:root.artist(modelData);font.pixelSize:10*stage.u;color:"#d9ffffff"}
+ id:railRow
+ property bool current:root.isCurrent(modelData)
+ property bool focused:index===root.selected
+ width:list.width;height:(current?52:36)*stage.u;radius:9*stage.u;clip:true
+ color:current?Qt.rgba(.16,.15,.17,.67):area.containsMouse?"#332b2c30":focused?"#202a2930":"transparent"
+ border.width:current?1.2:focused?.7:0
+ border.color:current?root.accentAlpha(.68):"#42ffffff"
+ opacity:current||focused?1:Math.max(.25,Math.min(1,(list.height-(y-list.contentY))/Math.max(1,58*stage.u)))
+ Rectangle{anchors.fill:parent;anchors.margins:1;radius:railRow.radius-1;visible:railRow.current
+ gradient:Gradient{GradientStop{position:0;color:"#60ffffff"} GradientStop{position:.48;color:"#18ffffff"} GradientStop{position:1;color:root.accentAlpha(.26)}}}
+ Rectangle{visible:railRow.current;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:3*stage.u;height:1;color:"#70ffffff"}
+ Rectangle{visible:railRow.current;anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.margins:2*stage.u;height:1;opacity:root.glowActive?.45+root.glowLevel*.55:.55
+ gradient:Gradient{orientation:Gradient.Horizontal;GradientStop{position:0;color:root.accentAlpha(0)} GradientStop{position:.5;color:root.edgeColor} GradientStop{position:1;color:root.accentAlpha(0)}}}
+ RowLayout{anchors.fill:parent;anchors.leftMargin:7*stage.u;anchors.rightMargin:8*stage.u;anchors.topMargin:3*stage.u;anchors.bottomMargin:3*stage.u;spacing:8*stage.u
+ AlbumArt{Layout.preferredWidth:(railRow.current?35:27)*stage.u;Layout.preferredHeight:(railRow.current?35:27)*stage.u;radius:5*stage.u;url:root.art(modelData);fallback:root.fallbackArt(modelData)}
+ ColumnLayout{Layout.fillWidth:true;spacing:1*stage.u
+ Ink{Layout.fillWidth:true;text:modelData.title||"Unknown";font.weight:railRow.current?Font.DemiBold:Font.Medium;font.pixelSize:11.5*stage.u;color:railRow.current?Qt.lighter(root.edgeColor,1.4):"#f5f2f0";style:Text.Outline;styleColor:"#58000000"}
+ Ink{Layout.fillWidth:true;text:root.artist(modelData);font.pixelSize:9.5*stage.u;color:"#bcffffff";style:Text.Outline;styleColor:"#44000000"}
  }
- Row{visible:railRow.current&&!!root.player&&root.player.isPlaying;spacing:2;Layout.preferredWidth:16;Layout.preferredHeight:15
- Repeater{model:3;delegate:Rectangle{required property int index;width:3;radius:1.5;color:root.edgeColor;anchors.bottom:parent.bottom;height:3+Math.min(12,root.audioLevel*13*(1-index*.12)+root.bassLevel*(index+1));Behavior on height{NumberAnimation{duration:80}}}}
+ Row{visible:railRow.current&&!!root.player&&root.player.isPlaying;spacing:2*stage.u;Layout.preferredWidth:15*stage.u;Layout.preferredHeight:13*stage.u
+ Repeater{model:3;delegate:Rectangle{required property int index;width:2.5*stage.u;radius:1.25*stage.u;color:root.edgeColor;anchors.verticalCenter:parent.verticalCenter;height:(3+Math.min(10,root.glowLevel*11*(1-index*.13)))*stage.u;Behavior on height{NumberAnimation{duration:90}}}}
  }
  }
  MouseArea{id:area;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selected=index;root.pick(modelData);keyTarget.forceActiveFocus()}}
@@ -402,6 +424,7 @@ Item {
  }
  }
  Item{id:flow;clip:true;width:620*stage.u;height:270*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("flow",width,height);x:stage.wx("flow",width,scale);y:stage.wy("flow",height,scale)
+ EdgeGlow{anchors.fill:parent;active:root.lights("flow");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
  property real dragTravel:0
  property real dragOffset:drag.active?Math.max(-300*stage.u,Math.min(300*stage.u,dragTravel)):0
  DragHandler{
@@ -477,6 +500,7 @@ Item {
  Tool{text:"↵";Layout.alignment:Qt.AlignVCenter;Layout.preferredWidth:26*stage.u;Layout.preferredHeight:26*stage.u;Layout.minimumHeight:26*stage.u;Layout.maximumHeight:26*stage.u;padding:0;hint:"Search · Enter";enabled:root.engineReady&&!root.webActive&&!cmd.running&&query.text.trim()!=="";onClicked:{root.run(["search","--type","song","--limit","15","--",query.text.trim()]);keyTarget.forceActiveFocus()}}
  }}
  Glass{id:playerBar;width:parent.width;height:44*stage.u;radius:height/2
+ EdgeGlow{anchors.fill:parent;active:root.lights("player");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
  RowLayout{anchors.fill:parent;anchors.leftMargin:7*stage.u;anchors.rightMargin:7*stage.u;anchors.topMargin:4*stage.u;anchors.bottomMargin:4*stage.u;spacing:1
  Tool{glyph:root.brandGlyph(root.webActive?root.playbackLabel:root.sourceName);hint:"Playback source · "+root.playbackLabel;onClicked:root.sourceMenu=!root.sourceMenu}
  Tool{glyph:"shuffle";enabled:root.webActive?!!root.player&&root.player.shuffleSupported:!!root.sonoraPlayer;hint:root.player&&root.player.shuffleSupported?(root.player.shuffle?"Shuffle on":"Shuffle off"):"Shuffle unavailable";onClicked:if(root.webActive)root.player.shuffle=!root.player.shuffle;else root.run(["shuffle","toggle"])}
@@ -556,7 +580,17 @@ Item {
  MouseArea{anchors.fill:parent;cursorShape:Qt.PointingHandCursor;onClicked:root.accentMode=modelData.m}}
  }}
  Tool{visible:root.sourceSettings;Layout.fillWidth:true;text:root.railPerspective?"Sidebar: Perspective":"Sidebar: Flat";onClicked:root.railPerspective=!root.railPerspective}
- Tool{visible:root.sourceSettings;Layout.fillWidth:true;text:root.edgeEnabled?"Edge lighting: On":"Edge lighting: Off";onClicked:{root.edgeEnabled=!root.edgeEnabled}}
+ Tool{visible:root.sourceSettings;Layout.fillWidth:true;text:root.edgeEnabled?"Audio reactive lighting: On":"Audio reactive lighting: Off";onClicked:root.setLighting(!root.edgeEnabled,root.edgeStrength,root.edgeScope)}
+ RowLayout{visible:root.sourceSettings&&root.edgeEnabled;Layout.fillWidth:true
+ Ink{text:"Strength";font.pixelSize:11}
+ Slider{Layout.fillWidth:true;from:.15;to:1;stepSize:.05;value:root.edgeStrength;onMoved:{root.edgeStrength=value;root.saveLighting()}}
+ Ink{text:Math.round(root.edgeStrength*100)+"%";font.pixelSize:10}
+ }
+ RowLayout{visible:root.sourceSettings&&root.edgeEnabled;Layout.fillWidth:true
+ Ink{text:"Scope";font.pixelSize:11}
+ Tool{Layout.fillWidth:true;text:({screen:"Screen edges",rail:"Sidebar",flow:"Cover flow",player:"Player",all:"All widgets"})[root.edgeScope]||"Screen edges";hint:"Click to change lighting scope";onClicked:{let modes=["screen","rail","flow","player","all"];root.setLighting(true,root.edgeStrength,modes[(modes.indexOf(root.edgeScope)+1)%modes.length])}}
+ }
+ Ink{visible:root.sourceSettings&&root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:10;color:"#bcffffff";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?"Live speaker audio":"Waiting for playback"}
  Tool{Layout.fillWidth:true;visible:root.engineAvailable;text:layoutPrefs.autoStartSonora?"Auto-start Sonora: On":"Auto-start Sonora: Off";onClicked:{
  layoutPrefs.autoStartSonora=!layoutPrefs.autoStartSonora;layoutPrefs.setValue("autoStartSonora",layoutPrefs.autoStartSonora);layoutPrefs.sync()
  if(layoutPrefs.autoStartSonora){root.autoLaunchAttempted=false;root.refreshEngine()}
