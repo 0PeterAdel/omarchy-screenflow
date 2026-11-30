@@ -168,6 +168,66 @@ Item {
  onPlayerChanged:{selected=0;volumeOn=false;lyricsOn=false}
  property var providers: []
  property var hits: []
+ property var currentState: ({})
+ property bool favoriteKnown: engineReady&&!webActive&&!!sonoraPlayer&&player===sonoraPlayer&&!!currentState.track&&!!currentState.track.id&&typeof currentState.liked==="boolean"&&currentState.track.title===player.trackTitle&&currentState.provider===sourceName
+ property bool favoritePending:favoriteProc.running
+ property string libraryAdapter:decodeURIComponent(Qt.resolvedUrl("sonora_library.py").toString().replace(/^file:\/\//,""))
+ function refreshCurrent(){if(engineReady&&!webActive&&!currentProbe.running&&!favoritePending)currentProbe.running=true}
+ function toggleFavorite(){
+   if(!favoriteKnown||favoritePending||cmd.running)return
+   favoriteProc.command=["/usr/bin/python3",libraryAdapter,"favorite",String(currentState.track.id),String(currentState.provider),currentState.liked?"off":"on"]
+   favoriteProc.running=true
+ }
+ Process{id:currentProbe;command:[root.engine,"--json","current"];stdout:StdioCollector{id:currentOut}
+ onExited:(code,status)=>{try{root.currentState=code===0?(JSON.parse(currentOut.text)||{}):({})}catch(e){root.currentState=({})}}
+ }
+ Process{id:favoriteProc;stdout:StdioCollector{id:favoriteOut};stderr:StdioCollector{id:favoriteErr}
+ onExited:(code,status)=>{
+   if(code===0){try{root.currentState=JSON.parse(favoriteOut.text);root.message=root.currentState.liked?"Added to favorites":"Removed from favorites"}catch(e){root.message="Favorite state unavailable"}}
+   else root.message=favoriteErr.text.trim()||"Favorite update failed"
+   Qt.callLater(root.refreshCurrent)
+ }}
+ Timer{interval:1400;repeat:true;triggeredOnStart:true;running:root.shown&&root.engineReady&&!root.webActive;onTriggered:root.refreshCurrent()}
+ property bool homeMode:false
+ property string homeSection:"suggested"
+ property var homeData:({provider:"",suggested:[],recent:[],playlists:[]})
+ property string homeRequested:""
+ property string homeError:""
+ property int homeRetries:0
+ property var homeTracks:homeData.provider===sourceName?(homeData[homeSection]||[]):[]
+ function browseSource(){
+   if(!engineReady||webActive||cmd.running||favoritePending)return
+   homeMode=true;searchMode=false;selected=0;homeError="";homeRetries=0
+   loadHome()
+ }
+ function loadHome(){
+   if(!engineReady||webActive||homeProbe.running||cmd.running||!homeMode)return
+   homeRequested=sourceName
+   homeProbe.command=["/usr/bin/python3",libraryAdapter,"home",sourceName]
+   homeProbe.running=true
+ }
+ function chooseHomeSection(section){if(["suggested","playlists","recent"].includes(section)){homeSection=section;selected=0}}
+ function chooseInitialHome(){
+   if(homeData.suggested.length)homeSection="suggested"
+   else if(homeData.playlists.length)homeSection="playlists"
+   else if(homeData.recent.length)homeSection="recent"
+ }
+ Process{id:homeProbe;stdout:StdioCollector{id:homeOut};stderr:StdioCollector{id:homeErr}
+ onExited:(code,status)=>{
+   if(root.homeRequested!==root.sourceName){Qt.callLater(root.loadHome);return}
+   if(code!==0){root.homeError=homeErr.text.trim()||"Library unavailable";return}
+   try{
+     let data=JSON.parse(homeOut.text)
+     if(data.provider!==root.sourceName)return
+     let first=root.homeData.provider!==data.provider||!root.homeTracks.length
+     root.homeData=data;root.homeError=""
+     if(first)root.chooseInitialHome()
+     if(!data.playlists.length&&root.homeRetries<2&&root.homeMode&&root.shown){root.homeRetries++;libraryRetry.restart()}
+   }catch(e){root.homeError="Invalid library response"}
+ }}
+ Timer{id:libraryRetry;interval:1500;repeat:false;onTriggered:root.loadHome()}
+ onSourceNameChanged:{homeData=({provider:"",suggested:[],recent:[],playlists:[]});currentState=({});if(homeMode){homeRetries=0;Qt.callLater(loadHome)}Qt.callLater(refreshCurrent)}
+
  property bool engineAvailable:false
  property bool engineReady:false
  property bool startingSonora:false
@@ -210,7 +270,7 @@ Item {
  }}
  property string message: ""
  property string operation: ""
- function run(a) { if(!engineReady||cmd.running)return; operation=a[0]; message="Working"; cmd.command=[engine,"--json"].concat(a); cmd.running=true }
+ function run(a) { if(!engineReady||cmd.running||favoritePending)return; operation=a[0]; message="Working"; cmd.command=[engine,"--json"].concat(a); cmd.running=true }
  property var lyric: ({})
  property string clock: Qt.formatDateTime(new Date(),"hh:mm")
  function label(s){return ({youtube:"YouTube Music",spotify:"Spotify",apple:"Apple Music",tidal:"TIDAL",deezer:"Deezer",subsonic:"Subsonic",jellyfin:"Jellyfin",plex:"Plex"})[s]||s}
@@ -227,6 +287,10 @@ Item {
  function showMenuTab(appearance:bool):void {root.sourceSettings=appearance;root.sourceMenu=true}
  function stepCard(n:int):void {root.step(n)}
  function trackCount():int {return root.tracks.length}
+ function libraryStatus():string {return JSON.stringify({mode:root.homeMode,provider:root.homeData.provider,section:root.homeSection,suggested:root.homeData.suggested.length,playlists:root.homeData.playlists.length,recent:root.homeData.recent.length,error:root.homeError,loading:homeProbe.running})}
+ function openLibrary():void {root.browseSource()}
+ function librarySection(section:string):void {root.chooseHomeSection(section)}
+ function favoriteStatus():string {return JSON.stringify({available:root.favoriteKnown,liked:root.favoriteKnown?root.currentState.liked:null,pending:root.favoritePending})}
  function playSelected():void {root.pick(root.tracks[root.selected])}
  function playback():string {return root.player&&root.player.isPlaying?"playing":"not playing"}
  function playbackSource():string {return root.playbackLabel}
@@ -259,8 +323,9 @@ Item {
  onExited:(code,status)=>{
  if(code===3){root.engineReady=false;root.message="Sonora stopped. Checking connection...";root.refreshEngine();return}
  if(code!==0){root.message=err.text.trim()||out.text.trim()||"Engine unavailable";return}
- try{let v=JSON.parse(out.text);if(root.operation==="providers"){root.providers=v;root.message="Choose a source or search"}else if(root.operation==="search"){root.searchMode=true;root.hits=v;root.message=v.length+" results"}else{root.message="Done"}}catch(e){root.message=out.text.trim()||"Done"}
- if(root.operation==="provider"){root.hits=[];root.selected=0;Qt.callLater(()=>root.run(["providers"]))}
+ try{let v=JSON.parse(out.text);if(root.operation==="providers"){root.providers=v;root.message="Choose a source or search";if(root.homeMode||(!root.webActive&&!root.queueData.current&&!root.queueData.upcoming.length&&!root.hits.length)){root.homeMode=true;Qt.callLater(root.loadHome)}}else if(root.operation==="search"){root.homeMode=false;root.searchMode=true;root.hits=v;root.message=v.length+" results"}else{root.message="Done"}}catch(e){root.message=out.text.trim()||"Done"}
+ if(root.operation==="provider"){root.hits=[];root.homeMode=true;root.searchMode=false;root.homeData=({provider:"",suggested:[],recent:[],playlists:[]});root.homeRetries=0;root.selected=0;Qt.callLater(()=>root.run(["providers"]))}
+ if(root.operation==="play"){root.homeMode=false;root.searchMode=false;root.selected=0;Qt.callLater(root.refreshCurrent)}
  }
  }
  Process {id:lp;command:[root.engine,"--json","lyrics"];stdout:StdioCollector{id:lo} onExited:(code,status)=>{try{root.lyric=code===0?JSON.parse(lo.text):({})}catch(e){root.lyric=({})}}}
@@ -316,7 +381,7 @@ Item {
    queueSnapshot=snapshot;queueData=incoming
    if(selectedKey){const index=tracks.findIndex(t=>trackKey(t)===selectedKey);if(index>=0)selected=index}
  }
- function isCurrent(t){return !!(player&&t&&player.trackTitle&&t.title===player.trackTitle&&(!artist(t)||!player.trackArtist||artist(t)===player.trackArtist))}
+ function isCurrent(t){return !!(player&&t&&t.kind!=="playlist"&&player.trackTitle&&t.title===player.trackTitle&&(!artist(t)||!player.trackArtist||artist(t)===player.trackArtist))}
  function gestureSteps(delta,threshold){if(!isFinite(delta)||!isFinite(threshold)||threshold<=0)return 0;return Math.max(-4,Math.min(4,Math.round(-delta/threshold)))}
  property string queueBridge:decodeURIComponent(Qt.resolvedUrl("browser-bridge/native_host.py").toString().replace(/^file:\/\//,""))
  property var webQueue:({})
@@ -327,12 +392,12 @@ Item {
  }
  Timer{interval:1600;repeat:true;triggeredOnStart:true;running:root.shown&&root.webActive&&root.playbackLabel==="YouTube Music Web";onTriggered:{if(!webQueueRead.running&&root.player){webQueueRead.command=[root.queueBridge,"read",root.player.trackTitle];webQueueRead.running=true}}}
  Process{id:webQueueSelect;stdout:StdioCollector{} onExited:(code,status)=>{if(code!==0)root.message="Web queue changed; try again"}}
- property var tracks:webActive?webTracks:searchMode&&hits.length?hits:(queueData.current?[queueData.current.track].concat(queueData.upcoming.map(x=>x.track)):queueData.upcoming.map(x=>x.track))
+ property var tracks:webActive?webTracks:homeMode?homeTracks:searchMode&&hits.length?hits:(queueData.current?[queueData.current.track].concat(queueData.upcoming.map(x=>x.track)):queueData.upcoming.map(x=>x.track))
  property string sourceName:(providers.find(p=>p.current)||{slug:"youtube"}).slug
  function artist(t){return t?(t.by||(t.artists||[]).join(", ")||""):""}
  function fallbackArt(t){return !webActive&&sourceName==="youtube"&&t&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/hqdefault.jpg":""}
- function art(t){return !t?"":t.cover?t.cover:isCurrent(t)&&player.trackArtUrl?player.trackArtUrl:sourceName==="youtube"&&t.kind==="song"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/hqdefault.jpg":""}
- function pick(t){if(!t)return;if(webActive){if(webQueueReady&&t.index!==undefined&&!webQueueSelect.running){if(t.current||t.title===player.trackTitle){if(!player.isPlaying&&player.canTogglePlaying)player.togglePlaying()}else{webQueueSelect.command=[queueBridge,"select",webQueue.token,String(t.index),t.title,webQueue.current];webQueueSelect.running=true}}else if(!webQueueReady&&player&&!player.isPlaying&&player.canTogglePlaying)player.togglePlaying();return}if(t.link)run(["play",t.link]);else if(sourceName==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||""))run(["play","https://music.youtube.com/watch?v="+t.id]);else run(["play","--search",t.title+" "+artist(t)])}
+ function art(t){return !t?"":t.kind==="playlist"&&!t.cover?String(Qt.resolvedUrl("assets/icons/playlist.svg")):t.cover?t.cover:isCurrent(t)&&player.trackArtUrl?player.trackArtUrl:sourceName==="youtube"&&t.kind==="song"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/hqdefault.jpg":""}
+ function pick(t){if(!t)return;if(!webActive&&t.provider&&t.provider!==sourceName){message="Music source changed; refresh";return}if(webActive){if(webQueueReady&&t.index!==undefined&&!webQueueSelect.running){if(t.current||t.title===player.trackTitle){if(!player.isPlaying&&player.canTogglePlaying)player.togglePlaying()}else{webQueueSelect.command=[queueBridge,"select",webQueue.token,String(t.index),t.title,webQueue.current];webQueueSelect.running=true}}else if(!webQueueReady&&player&&!player.isPlaying&&player.canTogglePlaying)player.togglePlaying();return}if(t.link)run(["play",t.link]);else if(sourceName==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||""))run(["play","https://music.youtube.com/watch?v="+t.id]);else run(["play","--search",t.title+" "+artist(t)])}
  Process {id:qp;command:[root.engine,"--json","queue"];stdout:StdioCollector{id:qo} onExited:(code,status)=>{if(code===0)try{root.updateQueue(qo.text)}catch(e){}}}
  Timer{interval:1600;running:root.shown&&root.engineReady&&!root.webActive;repeat:true;triggeredOnStart:true;onTriggered:if(!qp.running)qp.running=true}
  onHitsChanged:selected=0
@@ -372,12 +437,12 @@ Item {
  HoverHandler{cursorShape:Qt.PointingHandCursor}
  }
  component Tool:Button{
- id:b;property string glyph:"";property url iconSource:"";property string hint:({prev:"Previous track · Ctrl+Left",next:"Next track · Ctrl+Right",play:"Play · Space",pause:"Pause · Space",shuffle:"Shuffle",repeat:"Repeat",youtube:"Music sources",more:"Music sources",lyrics:"Lyrics",queue:"Switch search / queue",volume:"Volume · Ctrl+Up/Down"})[glyph]||"";implicitWidth:30;implicitHeight:30;padding:3;focusPolicy:Qt.TabFocus
+ id:b;property string glyph:"";property url iconSource:"";property color textTone:"#f5efed";property string hint:({prev:"Previous track · Ctrl+Left",next:"Next track · Ctrl+Right",play:"Play · Space",pause:"Pause · Space",shuffle:"Shuffle",repeat:"Repeat",youtube:"Music sources",more:"Music sources",lyrics:"Lyrics",queue:"Switch search / queue",volume:"Volume · Ctrl+Up/Down"})[glyph]||"";implicitWidth:30;implicitHeight:30;padding:3;focusPolicy:Qt.TabFocus
  ToolTip.visible:b.hovered&&!!b.hint
  ToolTip.delay:650
  ToolTip.text:b.hint
  HoverHandler{cursorShape:b.enabled?Qt.PointingHandCursor:Qt.ArrowCursor}
- contentItem:Item{Glyph{anchors.centerIn:parent;width:14;height:14;visible:!!b.glyph&&!String(b.iconSource);glyph:b.glyph;ink:b.enabled?"#f5efed":"#66ffffff"} Image{anchors.centerIn:parent;width:16;height:16;source:b.iconSource;fillMode:Image.PreserveAspectFit;smooth:true;visible:!!String(b.iconSource)} Text{anchors.fill:parent;visible:!b.glyph&&!String(b.iconSource);text:b.text;color:b.enabled?"#f5efed":"#66ffffff";font.pixelSize:13;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}}
+ contentItem:Item{Glyph{anchors.centerIn:parent;width:14;height:14;visible:!!b.glyph&&!String(b.iconSource);glyph:b.glyph;ink:b.enabled?"#f5efed":"#66ffffff"} Image{anchors.centerIn:parent;width:16;height:16;source:b.iconSource;fillMode:Image.PreserveAspectFit;smooth:true;visible:!!String(b.iconSource)} Text{anchors.fill:parent;visible:!b.glyph&&!String(b.iconSource);text:b.text;color:b.enabled?b.textTone:"#66ffffff";font.pixelSize:13;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}}
  background:Rectangle{radius:16;color:b.down?"#55ffffff":b.hovered?"#28ffffff":"transparent";border.width:b.visualFocus?1:0;border.color:"#bfffffff"}
  }
  PanelWindow{
@@ -449,11 +514,15 @@ Item {
  RowLayout{Layout.fillWidth:true;spacing:5*stage.u
  AlbumArt{Layout.preferredWidth:27*stage.u;Layout.preferredHeight:27*stage.u;url:root.art(root.paletteTrack)|| (root.player?root.player.trackArtUrl:"")}
  ColumnLayout{Layout.fillWidth:true;spacing:1
- Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?"Up Next":"Now playing"):root.searchMode&&root.hits.length?"Search results":"Continue Playing";font.bold:true;font.pixelSize:11.5*stage.u}
- Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?root.playbackLabel+" - Live queue":root.playbackLabel):root.searchMode&&root.hits.length?root.label(root.sourceName):"Your listening queue";font.pixelSize:9.5*stage.u;color:"#baffffff"}
+ Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?"Up Next":"Now playing"):root.homeMode?(root.homeSection==="playlists"?"Your playlists":root.homeSection==="recent"?"Recently played":"Suggested tracks"):root.searchMode&&root.hits.length?"Search results":"Continue Playing";font.bold:true;font.pixelSize:11.5*stage.u}
+ Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?root.playbackLabel+" - Live queue":root.playbackLabel):root.homeMode?root.label(root.sourceName):root.searchMode&&root.hits.length?root.label(root.sourceName):"Your listening queue";font.pixelSize:9.5*stage.u;color:"#baffffff"}
  }
  Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;glyph:root.player&&root.player.isPlaying?"pause":"play";hint:"Play / Pause";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.playPause()}
- Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;text:"↻";hint:"Refresh Sonora queue";enabled:root.engineReady&&!root.webActive;onClicked:if(!qp.running)qp.running=true}
+ Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;text:"↻";hint:root.homeMode?"Refresh library":"Refresh Sonora queue";enabled:root.engineReady&&!root.webActive;onClicked:{if(root.homeMode){root.homeRetries=0;root.loadHome()}else if(!qp.running)qp.running=true}}
+ }
+ RowLayout{visible:root.homeMode&&!root.webActive;Layout.fillWidth:true;spacing:2*stage.u
+ Repeater{model:[{k:"suggested",t:"For you"},{k:"playlists",t:"Playlists"},{k:"recent",t:"Recent"}]
+ delegate:Tool{required property var modelData;Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:24*stage.u;text:modelData.t;textTone:root.homeSection===modelData.k?root.edgeColor:"#c3ffffff";onClicked:root.chooseHomeSection(modelData.k)}}
  }
  ListView{id:list;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:3*stage.u;model:root.tracks
  keyNavigationEnabled:false
@@ -488,7 +557,7 @@ Item {
  }
  MouseArea{id:area;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selected=index;root.pick(modelData);keyTarget.forceActiveFocus()}}
  }}
- Ink{Layout.fillWidth:true;visible:!root.tracks.length;text:root.webActive?"Start playback in "+root.playbackLabel:root.engineAvailable?"Search to find your music":"Start a media player";font.pixelSize:12*stage.u;color:"#d9ffffff"}
+ Ink{Layout.fillWidth:true;visible:!root.tracks.length;text:root.webActive?"Start playback in "+root.playbackLabel:root.homeMode?(homeProbe.running?"Loading library…":root.homeError|| (root.homeSection==="suggested"?"No queued suggestions yet":root.homeSection==="playlists"?"No playable saved playlists":"No recent queue tracks")):root.engineAvailable?"Search to find your music":"Start a media player";font.pixelSize:12*stage.u;color:"#d9ffffff"}
  }
  }
  Item{id:flow;clip:true;width:620*stage.u;height:270*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("flow",width,height);x:stage.wx("flow",width,scale);y:stage.wy("flow",height,scale)
@@ -533,7 +602,7 @@ Item {
  }}
  Column{anchors.centerIn:parent;spacing:9;visible:!root.tracks.length
  Ink{anchors.horizontalCenter:parent.horizontalCenter;text:"Your music, in focus.";font.pixelSize:28*stage.u;font.weight:Font.Light}
- Ink{anchors.horizontalCenter:parent.horizontalCenter;text:root.webActive?"Start music in "+root.playbackLabel:root.engineAvailable?"Search "+root.label(root.sourceName)+" to get started":"Automatic detects compatible media players";font.pixelSize:13*stage.u;color:"#d1ffffff"}
+ Ink{anchors.horizontalCenter:parent.horizontalCenter;text:root.webActive?"Start music in "+root.playbackLabel:root.homeMode?"Choose another library tab or search":root.engineAvailable?"Search "+root.label(root.sourceName)+" to get started":"Automatic detects compatible media players";font.pixelSize:13*stage.u;color:"#d1ffffff"}
  }
  WheelHandler{
  property real accumulated:0
@@ -584,9 +653,10 @@ Item {
  background:Rectangle{x:seek.leftPadding;y:seek.height/2-1;width:seek.availableWidth;height:2;color:"#55ffffff";Rectangle{width:seek.visualPosition*parent.width;height:2;color:root.edgeColor}}
  handle:Rectangle{width:5;height:5;opacity:seek.hovered||seek.pressed?1:0;radius:3;x:seek.leftPadding+seek.visualPosition*(seek.availableWidth-width);y:seek.height/2-height/2;color:"#eee"}
  }}
+ Tool{Layout.preferredWidth:24*stage.u;Layout.minimumWidth:20*stage.u;visible:!root.webActive;iconSource:Qt.resolvedUrl(root.favoriteKnown&&root.currentState.liked?"assets/icons/heart-filled.svg":"assets/icons/heart.svg");opacity:root.favoriteKnown?1:.4;enabled:root.favoriteKnown&&!root.favoritePending&&!cmd.running;hint:root.favoritePending?"Saving favorite…":root.favoriteKnown?(root.currentState.liked?"Remove from favorites":"Add to favorites"):"Favorite unavailable";onClicked:root.toggleFavorite()}
  Tool{glyph:"more";onClicked:root.sourceMenu=!root.sourceMenu}
  Tool{glyph:"lyrics";enabled:root.engineReady&&!root.webActive;onClicked:root.lyricsOn=!root.lyricsOn}
- Tool{glyph:"queue";enabled:root.engineReady&&!root.webActive;onClicked:{root.searchMode=!root.searchMode;root.selected=0}}
+ Tool{glyph:"queue";enabled:root.engineReady&&!root.webActive;hint:root.homeMode?"Back to playing queue":"Browse music library";onClicked:{if(root.homeMode){root.homeMode=false;root.searchMode=false;root.selected=0}else root.browseSource()}}
  Tool{glyph:"volume";enabled:!!root.player&&root.player.volumeSupported;onClicked:root.volumeOn=!root.volumeOn}
  }}
  Ink{anchors.horizontalCenter:parent.horizontalCenter;text:root.playbackLabel+" · "+(root.playbackMode==="auto"?"Auto":"Manual");font.pixelSize:10*stage.u;color:"#d9ffffff"}
@@ -641,7 +711,7 @@ Item {
  Ink{text:modelData.available?modelData.detail:"Offline";font.pixelSize:9*sourcePanel.u;color:"#b2becc";Layout.maximumWidth:78*sourcePanel.u}
  Ink{text:chosen?"✓":"";font.pixelSize:11*sourcePanel.u;color:"#b8d8ff";Layout.preferredWidth:12*sourcePanel.u}
  }
- MouseArea{id:targetHover;anchors.fill:parent;enabled:modelData.available;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:root.selectPlayback(modelData.mode)}
+ MouseArea{id:targetHover;anchors.fill:parent;enabled:modelData.available;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selectPlayback(modelData.mode);if(modelData.mode==="sonora")root.browseSource()}}
  }}
  Ink{Layout.fillWidth:true;visible:root.providers.length>0;text:"MUSIC SERVICES";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:6*sourcePanel.u;bottomPadding:2*sourcePanel.u}
  GridLayout{Layout.fillWidth:true;columns:2;columnSpacing:5*sourcePanel.u;rowSpacing:4*sourcePanel.u
@@ -659,7 +729,7 @@ Item {
  Ink{Layout.fillWidth:true;text:modelData.current?"Active":modelData.stored?"Connected":"Connect";font.pixelSize:9*sourcePanel.u;color:modelData.current?"#acd2ff":"#a7b2bf"}
  }
  }
- MouseArea{id:providerHover;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selectPlayback("sonora");if(modelData.stored)root.run(["provider",modelData.slug]);else{root.shown=false;Quickshell.execDetached([root.engine])}}}
+ MouseArea{id:providerHover;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selectPlayback("sonora");if(modelData.stored){if(modelData.current)root.browseSource();else root.run(["provider",modelData.slug])}else{root.shown=false;Quickshell.execDetached([root.engine])}}}
  }}}
  Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#33434e5e"}
  RowLayout{Layout.fillWidth:true;spacing:3*sourcePanel.u
