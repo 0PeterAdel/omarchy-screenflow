@@ -21,13 +21,17 @@ Item {
  property alias edgeEnabled:layoutPrefs.edgeEnabled
  property alias edgeStrength:layoutPrefs.edgeStrength
  property alias edgeScope:layoutPrefs.edgeScope
+ property alias edgeStyle:layoutPrefs.edgeStyle
+ property var spectrumBands:Array(12).fill(0)
+ readonly property var lightingStyles:["orbit","spectrum","aurora","corners"]
+ function setEdgeStyle(style){if(lightingStyles.includes(style)){edgeStyle=style;layoutPrefs.setValue("edgeStyle",style);layoutPrefs.sync()}}
  function saveLighting(){layoutPrefs.setValue("edgeEnabled",edgeEnabled);layoutPrefs.setValue("edgeStrength",edgeStrength);layoutPrefs.setValue("edgeScope",edgeScope);layoutPrefs.sync()}
  function setLighting(on,strength,scope){edgeEnabled=on;edgeStrength=Math.max(.15,Math.min(1,strength));if(["screen","rail","flow","player","all"].includes(scope))edgeScope=scope;saveLighting()}
  function lights(n){return glowActive&&(edgeScope===n||(edgeScope==="all"&&n!=="screen"))}
  property bool railPerspective:true
  property bool sourceSettings:false
  property bool editLayout:false
- Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen"}
+ Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen";property string edgeStyle:"orbit"}
  function decodeLayout(raw){try{let a=JSON.parse(raw);return a&&typeof a==="object"&&!Array.isArray(a)?a:({})}catch(e){return ({})}}
  property var layoutDraft:decodeLayout(layoutPrefs.layoutJson)
  function widgetConfig(name){let a=layoutDraft[name]||{};return {dx:isFinite(a.dx)?Number(a.dx):0,dy:isFinite(a.dy)?Number(a.dy):0,s:isFinite(a.s)?Math.max(.65,Math.min(1.35,Number(a.s))):1}}
@@ -54,7 +58,7 @@ Item {
  property bool glowActive:audioLive&&audioFresh
  property real glowLevel:Math.min(1,audioLevel*.42+bassLevel*.78)
  onAudioWantedChanged:audioFailed=false
- Timer{id:audioWatchdog;interval:1000;repeat:false;onTriggered:{root.audioFresh=false;root.audioLevel=0;root.bassLevel=0}}
+ Timer{id:audioWatchdog;interval:1000;repeat:false;onTriggered:{root.audioFresh=false;root.audioLevel=0;root.bassLevel=0;root.spectrumBands=Array(12).fill(0)}}
  property string accentMode:"album"
  property color albumAccent:"#65a8ff"
  property color edgeColor:accentMode==="album"?albumAccent:accentMode==="warm"?"#ffae69":"#65a8ff"
@@ -87,12 +91,12 @@ Item {
  }
  function accentAlpha(a){return Qt.rgba(edgeColor.r,edgeColor.g,edgeColor.b,a)}
 
- onAudioLiveChanged:if(!audioLive){audioWatchdog.stop();audioFresh=false;audioLevel=0;bassLevel=0}
+ onAudioLiveChanged:if(!audioLive){audioWatchdog.stop();audioFresh=false;audioLevel=0;bassLevel=0;spectrumBands=Array(12).fill(0)}
  Process {
  id:audioProbe
  running:root.audioLive
  command:["/usr/bin/python3",decodeURIComponent(Qt.resolvedUrl("audio_levels.py").toString().replace(/^file:\/\//,""))]
- stdout:SplitParser{onRead:data=>{try{let a=JSON.parse(data);if(root.audioLive&&Array.isArray(a)&&a.length===4&&a.every(Number.isFinite)){root.audioLevel=Math.max(0,Math.min(1,a[0]));root.bassLevel=Math.max(0,Math.min(1,a[1]));root.audioFresh=true;audioWatchdog.restart();if(a[2]>0){root.beatPower=Math.max(0,Math.min(1,a[2]));root.beatInterval=Math.max(.25,Math.min(1.25,a[3]));root.beatSerial++}}}catch(e){}}}
+ stdout:SplitParser{onRead:data=>{try{let a=JSON.parse(data);if(root.audioLive&&Array.isArray(a)&&a.length===16&&a.every(Number.isFinite)){root.audioLevel=Math.max(0,Math.min(1,a[0]));root.bassLevel=Math.max(0,Math.min(1,a[1]));root.spectrumBands=a.slice(4).map(v=>Math.max(0,Math.min(1,v)));root.audioFresh=true;audioWatchdog.restart();if(a[2]>0){root.beatPower=Math.max(0,Math.min(1,a[2]));root.beatInterval=Math.max(.25,Math.min(1.25,a[3]));root.beatSerial++}}}catch(e){}}}
  onExited:(code,status)=>{root.audioFresh=false;root.audioLevel=0;root.bassLevel=0;if(root.audioWanted)root.audioFailed=true}
  }
 
@@ -228,8 +232,9 @@ Item {
  function setRailPerspective(enabled:bool):void {root.railPerspective=enabled}
  function paletteStatus():string {return JSON.stringify({mode:root.accentMode,accent:String(root.edgeColor),album:String(root.albumAccent),ready:root.paletteDone===root.paletteKey})}
  function setAccent(mode:string):void {if(["album","blue","warm"].includes(mode))root.accentMode=mode}
- function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.glowActive,running:audioProbe.running,failed:root.audioFailed,rms:root.audioLevel,bass:root.bassLevel,strength:root.edgeStrength,scope:root.edgeScope,level:root.glowLevel,desktop:desktopLights.visible,musicOverlay:root.shown,beats:root.beatSerial,beatPower:root.beatPower,beatInterval:root.beatInterval})}
+ function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.glowActive,running:audioProbe.running,failed:root.audioFailed,rms:root.audioLevel,bass:root.bassLevel,strength:root.edgeStrength,scope:root.edgeScope,level:root.glowLevel,desktop:desktopLights.visible,musicOverlay:root.shown,beats:root.beatSerial,beatPower:root.beatPower,beatInterval:root.beatInterval,style:root.edgeStyle,bands:root.spectrumBands})}
  function configureLighting(enabled:bool,strength:real,scope:string):void {root.setLighting(enabled,strength,scope)}
+ function setLightingStyle(style:string):void {root.setEdgeStyle(style)}
  function currentMode():string {return root.playbackMode}
  function engineStatus():bool {return root.engineAvailable}
  function engineReadyStatus():bool {return root.engineReady}
@@ -343,7 +348,10 @@ Item {
  WlrLayershell.keyboardFocus:WlrKeyboardFocus.None
  mask:Region{width:0;height:0}
  color:"transparent"
- DesktopEdgeFlow{anchors.fill:parent;active:desktopLights.visible;level:root.glowLevel;strength:root.edgeStrength;colorTone:root.edgeColor;beatSerial:root.beatSerial;beatPower:root.beatPower;beatInterval:root.beatInterval}
+ Loader{anchors.fill:parent;active:desktopLights.visible&&root.edgeStyle==="orbit"
+ sourceComponent:Component{DesktopEdgeFlow{active:desktopLights.visible;level:root.glowLevel;strength:root.edgeStrength;colorTone:root.edgeColor;beatSerial:root.beatSerial;beatPower:root.beatPower;beatInterval:root.beatInterval}}}
+ Loader{anchors.fill:parent;active:desktopLights.visible&&root.edgeStyle!=="orbit"
+ sourceComponent:Component{DesktopEdgeStyles{active:desktopLights.visible;mode:root.edgeStyle;strength:root.edgeStrength;tone:root.edgeColor;bands:root.spectrumBands;bass:root.bassLevel;rms:root.audioLevel;beatSerial:root.beatSerial;beatPower:root.beatPower}}}
  }
  PanelWindow{
  visible:root.shown
@@ -606,6 +614,10 @@ Item {
  RowLayout{visible:root.sourceSettings&&root.edgeEnabled;Layout.fillWidth:true
  Ink{text:"Scope";font.pixelSize:11}
  Tool{Layout.fillWidth:true;text:({screen:"Screen edges",rail:"Sidebar",flow:"Cover flow",player:"Player",all:"All widgets"})[root.edgeScope]||"Screen edges";hint:"Click to change lighting scope";onClicked:{let modes=["screen","rail","flow","player","all"];root.setLighting(true,root.edgeStrength,modes[(modes.indexOf(root.edgeScope)+1)%modes.length])}}
+ }
+ RowLayout{visible:root.sourceSettings&&root.edgeEnabled&&root.edgeScope==="screen";Layout.fillWidth:true
+ Ink{text:"Style";font.pixelSize:11}
+ Tool{Layout.fillWidth:true;text:({orbit:"Beat Orbit",spectrum:"Spectrum Bars",aurora:"Spectral Aurora",corners:"Corner Bloom"})[root.edgeStyle]||"Beat Orbit";hint:"Click to change desktop lighting style";onClicked:root.setEdgeStyle(root.lightingStyles[(root.lightingStyles.indexOf(root.edgeStyle)+1)%root.lightingStyles.length])}
  }
  Ink{visible:root.sourceSettings&&root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:10;color:"#bcffffff";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?(root.edgeScope==="screen"?"Live desktop lighting":"Live speaker audio"):"Waiting for playback"}
  Tool{Layout.fillWidth:true;visible:root.engineAvailable;text:layoutPrefs.autoStartSonora?"Auto-start Sonora: On":"Auto-start Sonora: Off";onClicked:{
