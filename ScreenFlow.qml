@@ -63,10 +63,10 @@ Item {
  property color albumAccent:"#65a8ff"
  property color edgeColor:accentMode==="album"?albumAccent:accentMode==="warm"?"#ffae69":"#65a8ff"
  Behavior on edgeColor{ColorAnimation{duration:650}}
- property var paletteTrack:webActive?webTrack:(queueData.current?queueData.current.track:null)
+ property var paletteTrack:{let t=webActive?webTrack:(queueData.current?queueData.current.track:null);return t&&player&&String(t.title||"")===String(player.trackTitle||"")?t:null}
  property string palettePrimary:player&&player.trackArtUrl?String(player.trackArtUrl):art(paletteTrack)
- property string paletteFallback:fallbackArt(paletteTrack)
- property string paletteKey:palettePrimary+"|"+paletteFallback
+ property string paletteFallback:art(paletteTrack)||fallbackArt(paletteTrack)
+ property string paletteKey:(player?player.dbusName+"|"+player.trackTitle:"")+"|"+palettePrimary+"|"+paletteFallback
  property string paletteRequested:""
  property string paletteDone:""
  function refreshPalette(){
@@ -104,6 +104,15 @@ Item {
  property string playbackMode:"auto"
  property var sonoraPlayer:Mpris.players.values.find(p=>p.dbusName==="org.mpris.MediaPlayer2.sonora")||null
  function brandGlyph(n){n=String(n).toLowerCase();for(let k of ["youtube","spotify","soundcloud","amazon","tidal","deezer"])if(n.includes(k))return k;return "music"}
+ function brandIcon(n,desktopEntry){
+   n=String(n||"").toLowerCase()
+   let names=["youtube","spotify","apple","subsonic","jellyfin","plex","deezer","tidal","sonora","soundcloud","firefox"]
+   let k=names.find(x=>n.includes(x))
+   if(n==="auto"||n==="automatic")k="automatic"
+   if(k)return Qt.resolvedUrl("assets/icons/"+k+".svg")
+   if(desktopEntry){let p=Quickshell.iconPath(String(desktopEntry),true);if(p)return p}
+   return Qt.resolvedUrl("assets/icons/music.svg")
+ }
  function sessionColor(p){
    const n=externalLabel(p).toLowerCase()
    if(n.includes("spotify"))return "#1ed760"
@@ -151,7 +160,7 @@ Item {
  property bool webActive:playbackMode==="web"||(playbackMode!=="auto"&&playbackMode!=="sonora")||!!player&&(!engineAvailable||player!==sonoraPlayer)
  property string playbackLabel:webActive?externalLabel(player):engineAvailable||sonoraPlayer?"Sonora":"No active player"
  property var webTrack:webActive&&player&&player.trackTitle?({id:"external-"+String(player.uniqueId),title:player.trackTitle,by:player.trackArtist,cover:player.trackArtUrl}):null
- property var playbackTargets:[{mode:"auto",title:"Automatic",available:true,detail:playbackLabel,color:"#77747e"},{mode:"sonora",title:"Sonora",available:!!sonoraPlayer,detail:sonoraPlayer&&sonoraPlayer.isPlaying?"Playing":"Built-in player",color:"#77747e"}].concat(webPlayers.map(p=>({mode:p.dbusName,title:externalLabel(p),available:true,detail:p.isPlaying?"Playing":p.trackTitle?"Ready":"Connected",color:sessionColor(p)})))
+ property var playbackTargets:[{mode:"auto",title:"Automatic",available:true,detail:playbackLabel,color:"#77747e"},{mode:"sonora",title:"Sonora",available:!!sonoraPlayer,detail:sonoraPlayer&&sonoraPlayer.isPlaying?"Playing":"Built-in player",color:"#77747e"}].concat(webPlayers.map(p=>({mode:p.dbusName,title:externalLabel(p),desktopEntry:p.desktopEntry||"",available:true,detail:p.isPlaying?"Playing":p.trackTitle?"Ready":"Connected",color:sessionColor(p)})))
  function selectPlayback(mode){
    if(mode!=="auto"&&mode!=="sonora"&&mode!=="web"&&!webPlayers.some(p=>p.dbusName===mode))return
    playbackMode=mode;selected=0;sourceMenu=false;volumeOn=false
@@ -214,7 +223,8 @@ Item {
  function selectedTitle():string {return root.tracks[root.selected]?root.tracks[root.selected].title:""}
  function hide():void {if(root.editLayout)root.finishEdit(true);root.shown=false}
  function providerMenu():void {root.sourceMenu=!root.sourceMenu}
- function menuStatus():string {return JSON.stringify({visible:root.sourceMenu,appearance:root.sourceSettings})}
+ function menuStatus():string {return JSON.stringify({visible:root.sourceMenu,appearance:root.sourceSettings,style:root.edgeStyle,scope:root.edgeScope})}
+ function showMenuTab(appearance:bool):void {root.sourceSettings=appearance;root.sourceMenu=true}
  function stepCard(n:int):void {root.step(n)}
  function trackCount():int {return root.tracks.length}
  function playSelected():void {root.pick(root.tracks[root.selected])}
@@ -329,13 +339,45 @@ Item {
  onTracksChanged:if(selected>=tracks.length)selected=0
  component Ink:Text{textFormat:Text.PlainText;color:"#f4efed";font.family:"sans-serif";elide:Text.ElideRight}
  component Glass:Rectangle{id:glass;radius:18;color:"#a3222022";border.width:1;border.color:"#3bffffff";gradient:Gradient{GradientStop{position:0;color:Qt.lighter(glass.color,1.38)} GradientStop{position:.45;color:glass.color} GradientStop{position:1;color:Qt.darker(glass.color,1.12)}}}
+ component BrandMark:Item{
+ id:mark;property string name:"";property string desktopEntry:"";property bool loaded:artIcon.status===Image.Ready||fallbackIcon.status===Image.Ready
+ Image{id:artIcon;anchors.fill:parent;source:root.brandIcon(mark.name,mark.desktopEntry);fillMode:Image.PreserveAspectFit;smooth:true;sourceSize.width:48;sourceSize.height:48;visible:status===Image.Ready}
+ Image{id:fallbackIcon;anchors.fill:parent;visible:artIcon.status===Image.Error;source:visible?Qt.resolvedUrl("assets/icons/music.svg"):"";fillMode:Image.PreserveAspectFit;smooth:true}
+ }
+ component CyclePicker:Rectangle{
+ id:picker
+ property var values:[]
+ property var labels:[]
+ property string current:""
+ property real u:1
+ readonly property int currentIndex:Math.max(0,values.indexOf(current))
+ signal chosen(string value)
+ implicitHeight:30*u;radius:8*u;color:"#252e39";border.width:1;border.color:"#465364"
+ function advance(delta){if(values.length)chosen(values[(currentIndex+delta+values.length)%values.length])}
+ RowLayout{anchors.fill:parent;anchors.margins:2*picker.u;spacing:2*picker.u
+ Tool{text:"‹";Layout.preferredWidth:26*picker.u;Layout.fillHeight:true;hint:"Previous option";onClicked:picker.advance(-1)}
+ Ink{Layout.fillWidth:true;text:picker.labels[picker.currentIndex]||"";font.pixelSize:11*picker.u;font.weight:Font.Medium;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+ Tool{text:"›";Layout.preferredWidth:26*picker.u;Layout.fillHeight:true;hint:"Next option";onClicked:picker.advance(1)}
+ }
+ }
+ component GlassToggle:Switch{
+ id:sw;property real u:1
+ implicitWidth:36*u;implicitHeight:22*u;padding:0
+ indicator:Rectangle{x:sw.leftPadding;y:(sw.height-height)/2;width:34*sw.u;height:18*sw.u;radius:height/2;color:sw.checked?root.edgeColor:"#3a4350";border.width:1;border.color:sw.checked?Qt.lighter(root.edgeColor,1.25):"#596473"
+ Behavior on color{ColorAnimation{duration:130}}
+ Rectangle{x:sw.checked?parent.width-width-2*sw.u:2*sw.u;anchors.verticalCenter:parent.verticalCenter;width:14*sw.u;height:width;radius:width/2;color:"#f6f7fa";Behavior on x{NumberAnimation{duration:140;easing.type:Easing.OutCubic}}}
+ }
+ contentItem:Item{}
+ background:Item{}
+ HoverHandler{cursorShape:Qt.PointingHandCursor}
+ }
  component Tool:Button{
- id:b;property string glyph:"";property string hint:({prev:"Previous track · Ctrl+Left",next:"Next track · Ctrl+Right",play:"Play · Space",pause:"Pause · Space",shuffle:"Shuffle",repeat:"Repeat",youtube:"Music sources",more:"Music sources",lyrics:"Lyrics",queue:"Switch search / queue",volume:"Volume · Ctrl+Up/Down"})[glyph]||"";implicitWidth:30;implicitHeight:30;padding:3;focusPolicy:Qt.TabFocus
+ id:b;property string glyph:"";property url iconSource:"";property string hint:({prev:"Previous track · Ctrl+Left",next:"Next track · Ctrl+Right",play:"Play · Space",pause:"Pause · Space",shuffle:"Shuffle",repeat:"Repeat",youtube:"Music sources",more:"Music sources",lyrics:"Lyrics",queue:"Switch search / queue",volume:"Volume · Ctrl+Up/Down"})[glyph]||"";implicitWidth:30;implicitHeight:30;padding:3;focusPolicy:Qt.TabFocus
  ToolTip.visible:b.hovered&&!!b.hint
  ToolTip.delay:650
  ToolTip.text:b.hint
  HoverHandler{cursorShape:b.enabled?Qt.PointingHandCursor:Qt.ArrowCursor}
- contentItem:Item{Glyph{anchors.centerIn:parent;width:14;height:14;visible:!!b.glyph;glyph:b.glyph;ink:b.enabled?"#f5efed":"#66ffffff"} Text{anchors.fill:parent;visible:!b.glyph;text:b.text;color:b.enabled?"#f5efed":"#66ffffff";font.pixelSize:13;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}}
+ contentItem:Item{Glyph{anchors.centerIn:parent;width:14;height:14;visible:!!b.glyph&&!String(b.iconSource);glyph:b.glyph;ink:b.enabled?"#f5efed":"#66ffffff"} Image{anchors.centerIn:parent;width:16;height:16;source:b.iconSource;fillMode:Image.PreserveAspectFit;smooth:true;visible:!!String(b.iconSource)} Text{anchors.fill:parent;visible:!b.glyph&&!String(b.iconSource);text:b.text;color:b.enabled?"#f5efed":"#66ffffff";font.pixelSize:13;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}}
  background:Rectangle{radius:16;color:b.down?"#55ffffff":b.hovered?"#28ffffff":"transparent";border.width:b.visualFocus?1:0;border.color:"#bfffffff"}
  }
  PanelWindow{
@@ -528,7 +570,7 @@ Item {
  Glass{id:playerBar;width:parent.width;height:44*stage.u;radius:height/2
  EdgeGlow{anchors.fill:parent;cornerRadius:playerBar.radius;active:root.lights("player");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
  RowLayout{anchors.fill:parent;anchors.leftMargin:7*stage.u;anchors.rightMargin:7*stage.u;anchors.topMargin:4*stage.u;anchors.bottomMargin:4*stage.u;spacing:1
- Tool{glyph:root.brandGlyph(root.webActive?root.playbackLabel:root.sourceName);hint:"Playback source · "+root.playbackLabel;onClicked:root.sourceMenu=!root.sourceMenu}
+ Tool{iconSource:root.brandIcon(root.webActive?root.playbackLabel:root.sourceName,root.webActive&&root.player?root.player.desktopEntry:"");hint:"Playback source · "+root.playbackLabel;onClicked:root.sourceMenu=!root.sourceMenu}
  Tool{glyph:"shuffle";enabled:root.webActive?!!root.player&&root.player.shuffleSupported:!!root.sonoraPlayer;hint:root.player&&root.player.shuffleSupported?(root.player.shuffle?"Shuffle on":"Shuffle off"):"Shuffle unavailable";onClicked:if(root.webActive)root.player.shuffle=!root.player.shuffle;else root.run(["shuffle","toggle"])}
  Tool{glyph:"prev";enabled:!!root.player&&root.player.canGoPrevious;onClicked:root.player.previous()}
  Tool{glyph:root.player&&root.player.isPlaying?"pause":"play";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.player.togglePlaying()}
@@ -591,10 +633,10 @@ Item {
  property bool chosen:root.playbackMode===modelData.mode
  Layout.fillWidth:true;Layout.preferredHeight:34*sourcePanel.u;radius:7*sourcePanel.u
  color:chosen?"#354350":targetHover.containsMouse?"#29323d":"#222a34"
- border.width:chosen?1:0;border.color:"#7293b5"
+ border.width:chosen?1:0;border.color:root.accentAlpha(.8)
  RowLayout{anchors.fill:parent;anchors.margins:5*sourcePanel.u;spacing:7*sourcePanel.u
- Rectangle{Layout.preferredWidth:22*sourcePanel.u;Layout.preferredHeight:22*sourcePanel.u;radius:6*sourcePanel.u;color:modelData.color
- Glyph{anchors.centerIn:parent;width:13*sourcePanel.u;height:13*sourcePanel.u;glyph:root.brandGlyph(modelData.title)}}
+ Rectangle{Layout.preferredWidth:22*sourcePanel.u;Layout.preferredHeight:22*sourcePanel.u;radius:6*sourcePanel.u;color:"#151b24"
+ BrandMark{anchors.centerIn:parent;width:17*sourcePanel.u;height:17*sourcePanel.u;name:modelData.title;desktopEntry:modelData.desktopEntry||""}}
  Ink{Layout.fillWidth:true;text:modelData.title;font.weight:Font.DemiBold;font.pixelSize:11*sourcePanel.u}
  Ink{text:modelData.available?modelData.detail:"Offline";font.pixelSize:9*sourcePanel.u;color:"#b2becc";Layout.maximumWidth:78*sourcePanel.u}
  Ink{text:chosen?"✓":"";font.pixelSize:11*sourcePanel.u;color:"#b8d8ff";Layout.preferredWidth:12*sourcePanel.u}
@@ -608,10 +650,10 @@ Item {
  property bool chosen:!!modelData.current
  Layout.fillWidth:true;Layout.preferredWidth:120*sourcePanel.u;Layout.minimumWidth:0;Layout.preferredHeight:42*sourcePanel.u;radius:7*sourcePanel.u
  color:chosen?"#354350":providerHover.containsMouse?"#2e3844":"#222a34"
- border.width:chosen?1:0;border.color:"#7293b5"
+ border.width:chosen?1:0;border.color:root.accentAlpha(.8)
  RowLayout{anchors.fill:parent;anchors.margins:5*sourcePanel.u;spacing:5*sourcePanel.u
- Rectangle{Layout.preferredWidth:21*sourcePanel.u;Layout.preferredHeight:21*sourcePanel.u;radius:6*sourcePanel.u;color:root.sourceColor(modelData.slug)
- Glyph{anchors.centerIn:parent;width:13*sourcePanel.u;height:13*sourcePanel.u;glyph:root.brandGlyph(modelData.slug);ink:"white"}}
+ Rectangle{Layout.preferredWidth:21*sourcePanel.u;Layout.preferredHeight:21*sourcePanel.u;radius:6*sourcePanel.u;color:"#151b24"
+ BrandMark{anchors.centerIn:parent;width:17*sourcePanel.u;height:17*sourcePanel.u;name:modelData.slug}}
  ColumnLayout{Layout.fillWidth:true;Layout.minimumWidth:0;spacing:1
  Ink{Layout.fillWidth:true;text:root.label(modelData.slug);font.pixelSize:10*sourcePanel.u;font.weight:Font.DemiBold}
  Ink{Layout.fillWidth:true;text:modelData.current?"Active":modelData.stored?"Connected":"Connect";font.pixelSize:9*sourcePanel.u;color:modelData.current?"#acd2ff":"#a7b2bf"}
@@ -631,20 +673,24 @@ Item {
  Ink{Layout.fillWidth:true;text:"DESKTOP LIGHTING";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:4*sourcePanel.u}
  RowLayout{Layout.fillWidth:true
  Ink{Layout.fillWidth:true;text:"Audio reactive";font.pixelSize:11*sourcePanel.u}
- Switch{checked:root.edgeEnabled;onToggled:root.setLighting(checked,root.edgeStrength,root.edgeScope)}
+ GlassToggle{u:sourcePanel.u;checked:root.edgeEnabled;onToggled:root.setLighting(checked,root.edgeStrength,root.edgeScope)}
  }
  RowLayout{visible:root.edgeEnabled;Layout.fillWidth:true
  Ink{text:"Style";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
- ComboBox{Layout.fillWidth:true;Layout.preferredHeight:30*sourcePanel.u;visible:root.edgeScope==="screen";model:["Beat Orbit","Spectrum Bars","Spectral Aurora","Corner Bloom"];currentIndex:Math.max(0,root.lightingStyles.indexOf(root.edgeStyle));onActivated:index=>root.setEdgeStyle(root.lightingStyles[index])}
+ CyclePicker{Layout.fillWidth:true;Layout.preferredHeight:30*sourcePanel.u;u:sourcePanel.u;visible:root.edgeScope==="screen";values:root.lightingStyles;labels:["Beat Orbit","Spectrum Bars","Spectral Aurora","Corner Bloom"];current:root.edgeStyle;onChosen:value=>root.setEdgeStyle(value)}
  Ink{visible:root.edgeScope!=="screen";text:"Widget glow";font.pixelSize:11*sourcePanel.u;color:"#a3b0bf"}
  }
  RowLayout{visible:root.edgeEnabled;Layout.fillWidth:true
  Ink{text:"Scope";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
- ComboBox{Layout.fillWidth:true;Layout.preferredHeight:30*sourcePanel.u;property var scopes:["screen","rail","flow","player","all"];model:["Screen edges","Sidebar","Cover flow","Player","All widgets"];currentIndex:Math.max(0,scopes.indexOf(root.edgeScope));onActivated:index=>root.setLighting(true,root.edgeStrength,scopes[index])}
+ CyclePicker{Layout.fillWidth:true;Layout.preferredHeight:30*sourcePanel.u;u:sourcePanel.u;values:["screen","rail","flow","player","all"];labels:["Screen edges","Sidebar","Cover flow","Player","All widgets"];current:root.edgeScope;onChosen:value=>root.setLighting(true,root.edgeStrength,value)}
  }
  RowLayout{visible:root.edgeEnabled;Layout.fillWidth:true
  Ink{text:"Strength";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
- Slider{Layout.fillWidth:true;Layout.preferredHeight:26*sourcePanel.u;from:.15;to:1;stepSize:.05;value:root.edgeStrength;onMoved:{root.edgeStrength=value;root.saveLighting()}}
+ Slider{id:strengthSlider;Layout.fillWidth:true;Layout.preferredHeight:24*sourcePanel.u;from:.15;to:1;stepSize:.05;value:root.edgeStrength;onMoved:{root.edgeStrength=value;root.saveLighting()}
+ background:Rectangle{x:strengthSlider.leftPadding;y:strengthSlider.height/2-height/2;width:strengthSlider.availableWidth;height:4*sourcePanel.u;radius:height/2;color:"#3b4653"
+ Rectangle{width:strengthSlider.visualPosition*parent.width;height:parent.height;radius:height/2;color:root.edgeColor}}
+ handle:Rectangle{x:strengthSlider.leftPadding+strengthSlider.visualPosition*(strengthSlider.availableWidth-width);y:strengthSlider.height/2-height/2;width:12*sourcePanel.u;height:width;radius:width/2;color:"#f6f7fa";border.width:1;border.color:root.edgeColor}
+ }
  Ink{text:Math.round(root.edgeStrength*100)+"%";font.pixelSize:10*sourcePanel.u}
  }
  Ink{visible:root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:9*sourcePanel.u;color:root.audioFailed?"#ffad95":"#a3b0bf";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?"Live speaker audio":"Waiting for playback"}
@@ -659,11 +705,11 @@ Item {
  }}}
  RowLayout{Layout.fillWidth:true
  Ink{Layout.fillWidth:true;text:"Sidebar perspective";font.pixelSize:11*sourcePanel.u}
- Switch{checked:root.railPerspective;onToggled:root.railPerspective=checked}
+ GlassToggle{u:sourcePanel.u;checked:root.railPerspective;onToggled:root.railPerspective=checked}
  }
  RowLayout{visible:root.engineAvailable;Layout.fillWidth:true
  Ink{Layout.fillWidth:true;text:"Auto-start Sonora";font.pixelSize:11*sourcePanel.u}
- Switch{checked:layoutPrefs.autoStartSonora;onToggled:{layoutPrefs.autoStartSonora=checked;layoutPrefs.setValue("autoStartSonora",checked);layoutPrefs.sync();if(checked){root.autoLaunchAttempted=false;root.refreshEngine()}}}
+ GlassToggle{u:sourcePanel.u;checked:layoutPrefs.autoStartSonora;onToggled:{layoutPrefs.autoStartSonora=checked;layoutPrefs.setValue("autoStartSonora",checked);layoutPrefs.sync();if(checked){root.autoLaunchAttempted=false;root.refreshEngine()}}}
  }
  Tool{Layout.fillWidth:true;Layout.preferredHeight:28*sourcePanel.u;text:"Customize widgets  ›";onClicked:root.startEdit()}
  }
