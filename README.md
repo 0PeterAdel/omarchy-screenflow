@@ -16,6 +16,8 @@ Turn your desktop into a cinematic music experience: floating frosted-glass widg
 | [![Classic music rail](docs/screenshots/classic-layout.webp)](docs/screenshots/classic-layout.webp) | [![Sunset desktop](docs/screenshots/sunset-coverflow.webp)](docs/screenshots/sunset-coverflow.webp) |
 | **Compact layout** | **Overlay above active applications** |
 | [![Compact widgets](docs/screenshots/compact-layout.webp)](docs/screenshots/compact-layout.webp) | [![ScreenFlow above terminals](docs/screenshots/desktop-overlay.webp)](docs/screenshots/desktop-overlay.webp) |
+| **Immersive mode · 3D CoverFlow** | **Immersive mode · flat cards** |
+| [![Immersive mode with 3D CoverFlow](docs/screenshots/immersive-mode.webp)](docs/screenshots/immersive-mode.webp) | [![Full desktop with flat album cards](docs/screenshots/flat-coverflow-desktop.webp)](docs/screenshots/flat-coverflow-desktop.webp) |
 
 *Screenshots show ScreenFlow in use. Wallpapers and album artwork belong to their respective rights holders and are not bundled with the plugin runtime.*
 <!-- screenflow-gallery:end -->
