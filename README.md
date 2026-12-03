@@ -16,6 +16,8 @@ Turn your desktop into a cinematic music experience: floating frosted-glass widg
 | [![Classic music rail](docs/screenshots/classic-layout.webp)](docs/screenshots/classic-layout.webp) | [![Sunset desktop](docs/screenshots/sunset-coverflow.webp)](docs/screenshots/sunset-coverflow.webp) |
 | **Compact layout** | **Overlay above active applications** |
 | [![Compact widgets](docs/screenshots/compact-layout.webp)](docs/screenshots/compact-layout.webp) | [![ScreenFlow above terminals](docs/screenshots/desktop-overlay.webp)](docs/screenshots/desktop-overlay.webp) |
+| **Immersive mode · 3D CoverFlow** | **Immersive mode · flat cards** |
+| [![Immersive mode with 3D CoverFlow](docs/screenshots/immersive-mode.webp)](docs/screenshots/immersive-mode.webp) | [![Full desktop with flat album cards](docs/screenshots/flat-coverflow-desktop.webp)](docs/screenshots/flat-coverflow-desktop.webp) |
 
 *Screenshots show ScreenFlow in use. Wallpapers and album artwork belong to their respective rights holders and are not bundled with the plugin runtime.*
 <!-- screenflow-gallery:end -->
@@ -74,6 +76,8 @@ omarchy plugin remove io.github.0peteradel.screenflow
 Remove the optional user keybind or browser bridge registration if you added them. The plugin does not install system packages or modify compositor configuration automatically.
 
 ## Features
+
+- **3D CoverFlow** is enabled by default. Turn it off in Appearance for three flat, evenly spaced album cards without perspective or overlap. Both modes retain card navigation and playback synchronization.
 
 - Optional Immersive Mode in Appearance: softly blurred current album artwork, animated transitions and a color-adaptive spotlight. It only runs while the full overlay is open and does not change your wallpaper. Toggle from Appearance or press `Ctrl+I` with the overlay open. Disabled by default; requires QtQuick.Effects.
 
