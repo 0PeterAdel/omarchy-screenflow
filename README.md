@@ -5,9 +5,9 @@ Turn your desktop into a cinematic music experience: floating frosted-glass widg
 <!-- screenflow-gallery:start -->
 ## ScreenFlow in motion
 
-[![HD animated ScreenFlow preview](docs/demo/screenflow.webp)](docs/demo/screenflow.mp4)
+[![ScreenFlow animated demo — click for HD video](docs/demo/screenflow.gif)](docs/demo/screenflow.mp4)
 
-[Watch the live MP4 preview](docs/demo/screenflow.mp4) · [GIF version](docs/demo/screenflow.gif) · Live YouTube Music playback, real cover art, provider selection, suggested tracks and Appearance settings in the development version. The preview includes features that are not yet in the marketplace candidate. Third-party album artwork and wallpaper belong to their respective rights holders.
+[Watch the HD MP4 preview](docs/demo/screenflow.mp4) · [HD animated WebP](docs/demo/screenflow.webp) · Live YouTube Music playback, real cover art, provider selection, suggested tracks and Appearance settings in the development version. The preview includes features that are not yet in the marketplace candidate. Third-party album artwork and wallpaper belong to their respective rights holders.
 
 ## Screenshots
 
