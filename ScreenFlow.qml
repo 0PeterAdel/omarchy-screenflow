@@ -532,6 +532,7 @@ Item {
  Item{id:keyTarget;focus:true;width:0;height:0}
  Loader{id:immersiveLoader;anchors.fill:parent;z:-1;active:root.shown&&root.immersiveEnabled;sourceComponent:Component{ImmersiveBackdrop{artwork:root.palettePrimary||root.paletteFallback;accent:root.albumAccent;pulse:root.glowActive?root.glowLevel:0}}}
  Shortcut{sequence:"Esc";enabled:root.shown;autoRepeat:false;onActivated:root.dismiss()}
+ Shortcut{sequence:"Ctrl+I";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.setImmersive(!root.immersiveEnabled)}
  Shortcut{sequence:"Ctrl+E";enabled:root.shown;autoRepeat:false;onActivated:if(root.editLayout)root.finishEdit(true);else root.startEdit()}
  Shortcut{sequence:"Ctrl+F";enabled:root.shown&&!root.editLayout;autoRepeat:false;onActivated:{if(root.engineReady&&!root.webActive){query.forceActiveFocus();query.selectAll()}}}
  Shortcut{sequence:"Ctrl+Right";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.nextTrack()}

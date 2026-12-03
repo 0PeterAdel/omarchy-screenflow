@@ -75,7 +75,7 @@ Remove the optional user keybind or browser bridge registration if you added the
 
 ## Features
 
-- Optional Immersive Mode in Appearance: softly blurred current album artwork, animated transitions and a color-adaptive spotlight. It only runs while the full overlay is open and does not change your wallpaper.
+- Optional Immersive Mode in Appearance: softly blurred current album artwork, animated transitions and a color-adaptive spotlight. It only runs while the full overlay is open and does not change your wallpaper. Toggle from Appearance or press `Ctrl+I` with the overlay open. Disabled by default; requires QtQuick.Effects.
 
 ![Immersive Mode on Omarchy](docs/screenshots/immersive-mode.webp)
 
