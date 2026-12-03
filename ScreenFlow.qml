@@ -15,14 +15,30 @@ Item {
  property var manifest: null
  property var pluginRegistry: null
  property var barWidgetRegistry: null
- function open(payloadJson){shown=true;refreshEngine()}
+ function open(payloadJson){shown=true;if(!startingSonora)autoLaunchAttempted=false;refreshEngine()}
  function close(){if(editLayout)finishEdit(true);sourceMenu=false;volumeOn=false;shown=false}
  function toggle(){if(shown)close();else open("{}")}
- property bool edgeEnabled:false
+ property alias edgeEnabled:layoutPrefs.edgeEnabled
+ property alias edgeStrength:layoutPrefs.edgeStrength
+ property alias edgeScope:layoutPrefs.edgeScope
+ property alias edgeStyle:layoutPrefs.edgeStyle
+ property alias miniPlayerEnabled:layoutPrefs.miniPlayerEnabled
+ property alias immersiveEnabled:layoutPrefs.immersiveEnabled
+ property alias coverFlowEnabled:layoutPrefs.coverFlowEnabled
+ function setCoverFlow(enabled){coverFlowEnabled=enabled;layoutPrefs.setValue("coverFlowEnabled",enabled);layoutPrefs.sync()}
+ function setImmersive(enabled){immersiveEnabled=enabled;layoutPrefs.setValue("immersiveEnabled",enabled);layoutPrefs.sync()}
+ readonly property bool miniVisible:miniPlayerEnabled&&!shown&&!!player&&!!player.trackTitle
+ function setMiniPlayer(enabled){miniPlayerEnabled=enabled;layoutPrefs.setValue("miniPlayerEnabled",enabled);layoutPrefs.sync()}
+ property var spectrumBands:Array(12).fill(0)
+ readonly property var lightingStyles:["orbit","spectrum","aurora","corners"]
+ function setEdgeStyle(style){if(lightingStyles.includes(style)){edgeStyle=style;layoutPrefs.setValue("edgeStyle",style);layoutPrefs.sync()}}
+ function saveLighting(){layoutPrefs.setValue("edgeEnabled",edgeEnabled);layoutPrefs.setValue("edgeStrength",edgeStrength);layoutPrefs.setValue("edgeScope",edgeScope);layoutPrefs.sync()}
+ function setLighting(on,strength,scope){edgeEnabled=on;edgeStrength=Math.max(.15,Math.min(1,strength));if(["screen","rail","flow","player","all"].includes(scope))edgeScope=scope;saveLighting()}
+ function lights(n){return glowActive&&(edgeScope===n||(edgeScope==="all"&&n!=="screen"))}
  property bool railPerspective:true
  property bool sourceSettings:false
  property bool editLayout:false
- Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}"}
+ Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen";property string edgeStyle:"orbit";property bool miniPlayerEnabled:false;property bool immersiveEnabled:false;property bool coverFlowEnabled:true}
  function decodeLayout(raw){try{let a=JSON.parse(raw);return a&&typeof a==="object"&&!Array.isArray(a)?a:({})}catch(e){return ({})}}
  property var layoutDraft:decodeLayout(layoutPrefs.layoutJson)
  function widgetConfig(name){let a=layoutDraft[name]||{};return {dx:isFinite(a.dx)?Number(a.dx):0,dy:isFinite(a.dy)?Number(a.dy):0,s:isFinite(a.s)?Math.max(.65,Math.min(1.35,Number(a.s))):1}}
@@ -38,26 +54,37 @@ Item {
 
  property real audioLevel:0
  property real bassLevel:0
- property bool audioLive:shown&&edgeEnabled&&!!player&&player.isPlaying
+ property int beatSerial:0
+ property real beatPower:0
+ property real beatInterval:.5
+ property bool desktopLightWanted:edgeEnabled&&edgeScope==="screen"&&!!player&&player.isPlaying
+ property bool audioWanted:edgeEnabled&&!!player&&player.isPlaying&&(shown||desktopLightWanted)
+ property bool audioFailed:false
+ property bool audioFresh:false
+ property bool audioLive:audioWanted&&!audioFailed
+ property bool glowActive:audioLive&&audioFresh
+ property real glowLevel:Math.min(1,audioLevel*.42+bassLevel*.78)
+ onAudioWantedChanged:audioFailed=false
+ Timer{id:audioWatchdog;interval:1000;repeat:false;onTriggered:{root.audioFresh=false;root.audioLevel=0;root.bassLevel=0;root.spectrumBands=Array(12).fill(0)}}
  property string accentMode:"album"
  property color albumAccent:"#65a8ff"
  property color edgeColor:accentMode==="album"?albumAccent:accentMode==="warm"?"#ffae69":"#65a8ff"
  Behavior on edgeColor{ColorAnimation{duration:650}}
- property var paletteTrack:webActive?webTrack:(queueData.current?queueData.current.track:null)
+ property var paletteTrack:{let t=webActive?webTrack:(queueData.current?queueData.current.track:null);return t&&player&&String(t.title||"")===String(player.trackTitle||"")?t:null}
  property string palettePrimary:player&&player.trackArtUrl?String(player.trackArtUrl):art(paletteTrack)
- property string paletteFallback:fallbackArt(paletteTrack)
- property string paletteKey:palettePrimary+"|"+paletteFallback
+ property string paletteFallback:art(paletteTrack)||fallbackArt(paletteTrack)
+ property string paletteKey:(player?player.dbusName+"|"+player.trackTitle:"")+"|"+palettePrimary+"|"+paletteFallback
  property string paletteRequested:""
  property string paletteDone:""
  function refreshPalette(){
-   if(!shown||accentMode!=="album"||paletteProbe.running||paletteKey===paletteDone)return
+   if((!shown&&!desktopLightWanted&&!miniVisible)||accentMode!=="album"||paletteProbe.running||paletteKey===paletteDone)return
    paletteRequested=paletteKey
    paletteProbe.command=["/usr/bin/python3",decodeURIComponent(Qt.resolvedUrl("album_palette.py").toString().replace(/^file:\/\//,"")),palettePrimary,paletteFallback]
    paletteProbe.running=true
  }
  onPaletteKeyChanged:Qt.callLater(refreshPalette)
  onAccentModeChanged:Qt.callLater(refreshPalette)
- Timer{interval:1800;repeat:true;running:root.shown&&root.accentMode==="album";triggeredOnStart:true;onTriggered:root.refreshPalette()}
+ Timer{interval:1800;repeat:true;running:(root.shown||root.desktopLightWanted||root.miniVisible)&&root.accentMode==="album";triggeredOnStart:true;onTriggered:root.refreshPalette()}
  Process{
  id:paletteProbe
  stdout:StdioCollector{id:paletteOut}
@@ -71,19 +98,28 @@ Item {
  }
  function accentAlpha(a){return Qt.rgba(edgeColor.r,edgeColor.g,edgeColor.b,a)}
 
- onAudioLiveChanged:if(!audioLive){audioLevel=0;bassLevel=0}
+ onAudioLiveChanged:if(!audioLive){audioWatchdog.stop();audioFresh=false;audioLevel=0;bassLevel=0;spectrumBands=Array(12).fill(0)}
  Process {
  id:audioProbe
  running:root.audioLive
  command:["/usr/bin/python3",decodeURIComponent(Qt.resolvedUrl("audio_levels.py").toString().replace(/^file:\/\//,""))]
- stdout:SplitParser{onRead:data=>{try{let a=JSON.parse(data);root.audioLevel=a[0];root.bassLevel=a[1]}catch(e){}}}
- onExited:(code,status)=>{root.audioLevel=0;root.bassLevel=0}
+ stdout:SplitParser{onRead:data=>{try{let a=JSON.parse(data);if(root.audioLive&&Array.isArray(a)&&a.length===16&&a.every(Number.isFinite)){root.audioLevel=Math.max(0,Math.min(1,a[0]));root.bassLevel=Math.max(0,Math.min(1,a[1]));root.spectrumBands=a.slice(4).map(v=>Math.max(0,Math.min(1,v)));root.audioFresh=true;audioWatchdog.restart();if(a[2]>0){root.beatPower=Math.max(0,Math.min(1,a[2]));root.beatInterval=Math.max(.25,Math.min(1.25,a[3]));root.beatSerial++}}}catch(e){}}}
+ onExited:(code,status)=>{root.audioFresh=false;root.audioLevel=0;root.bassLevel=0;if(root.audioWanted)root.audioFailed=true}
  }
 
  property string engine: decodeURIComponent(Qt.resolvedUrl("sonora-engine").toString().replace(/^file:\/\//,""))
  property string playbackMode:"auto"
  property var sonoraPlayer:Mpris.players.values.find(p=>p.dbusName==="org.mpris.MediaPlayer2.sonora")||null
  function brandGlyph(n){n=String(n).toLowerCase();for(let k of ["youtube","spotify","soundcloud","amazon","tidal","deezer"])if(n.includes(k))return k;return "music"}
+ function brandIcon(n,desktopEntry){
+   n=String(n||"").toLowerCase()
+   let names=["youtube","spotify","apple","subsonic","jellyfin","plex","deezer","tidal","sonora","soundcloud","firefox"]
+   let k=names.find(x=>n.includes(x))
+   if(n==="auto"||n==="automatic")k="automatic"
+   if(k)return Qt.resolvedUrl("assets/icons/"+k+".svg")
+   if(desktopEntry){let p=Quickshell.iconPath(String(desktopEntry),true);if(p)return p}
+   return Qt.resolvedUrl("assets/icons/music.svg")
+ }
  function sessionColor(p){
    const n=externalLabel(p).toLowerCase()
    if(n.includes("spotify"))return "#1ed760"
@@ -131,7 +167,7 @@ Item {
  property bool webActive:playbackMode==="web"||(playbackMode!=="auto"&&playbackMode!=="sonora")||!!player&&(!engineAvailable||player!==sonoraPlayer)
  property string playbackLabel:webActive?externalLabel(player):engineAvailable||sonoraPlayer?"Sonora":"No active player"
  property var webTrack:webActive&&player&&player.trackTitle?({id:"external-"+String(player.uniqueId),title:player.trackTitle,by:player.trackArtist,cover:player.trackArtUrl}):null
- property var playbackTargets:[{mode:"auto",title:"Automatic",available:true,detail:playbackLabel,color:"#77747e"},{mode:"sonora",title:"Sonora",available:!!sonoraPlayer,detail:sonoraPlayer&&sonoraPlayer.isPlaying?"Playing":"Built-in player",color:"#77747e"}].concat(webPlayers.map(p=>({mode:p.dbusName,title:externalLabel(p),available:true,detail:p.isPlaying?"Playing":p.trackTitle?"Ready":"Connected",color:sessionColor(p)})))
+ property var playbackTargets:[{mode:"auto",title:"Automatic",available:true,detail:playbackLabel,color:"#77747e"},{mode:"sonora",title:"Sonora",available:!!sonoraPlayer,detail:sonoraPlayer&&sonoraPlayer.isPlaying?"Playing":"Built-in player",color:"#77747e"}].concat(webPlayers.map(p=>({mode:p.dbusName,title:externalLabel(p),desktopEntry:p.desktopEntry||"",available:true,detail:p.isPlaying?"Playing":p.trackTitle?"Ready":"Connected",color:sessionColor(p)})))
  function selectPlayback(mode){
    if(mode!=="auto"&&mode!=="sonora"&&mode!=="web"&&!webPlayers.some(p=>p.dbusName===mode))return
    playbackMode=mode;selected=0;sourceMenu=false;volumeOn=false
@@ -139,31 +175,141 @@ Item {
  onPlayerChanged:{selected=0;volumeOn=false;lyricsOn=false}
  property var providers: []
  property var hits: []
+ property var currentState: ({})
+ property bool favoriteKnown: engineReady&&!webActive&&!!sonoraPlayer&&player===sonoraPlayer&&!!currentState.track&&!!currentState.track.id&&typeof currentState.liked==="boolean"&&currentState.track.title===player.trackTitle&&currentState.provider===sourceName
+ property bool favoritePending:favoriteProc.running
+ property string libraryAdapter:decodeURIComponent(Qt.resolvedUrl("sonora_library.py").toString().replace(/^file:\/\//,""))
+ function refreshCurrent(){if(engineReady&&!webActive&&!currentProbe.running&&!favoritePending)currentProbe.running=true}
+ function toggleFavorite(){
+   if(!favoriteKnown||favoritePending||cmd.running||currentProbe.running)return
+   favoriteProc.command=["/usr/bin/python3",libraryAdapter,"favorite",String(currentState.track.id),String(currentState.provider),currentState.liked?"off":"on"]
+   favoriteProc.running=true
+ }
+ Process{id:currentProbe;command:[root.engine,"--json","current"];stdout:StdioCollector{id:currentOut}
+ onExited:(code,status)=>{try{root.currentState=code===0?(JSON.parse(currentOut.text)||{}):({})}catch(e){root.currentState=({})}}
+ }
+ Process{id:favoriteProc;stdout:StdioCollector{id:favoriteOut}
+ stderr:StdioCollector{id:favoriteErr}
+ onExited:(code,status)=>{
+   if(code===0){try{root.currentState=JSON.parse(favoriteOut.text);root.message=root.currentState.liked?"Added to favorites":"Removed from favorites"}catch(e){root.message="Favorite state unavailable"}}
+   else root.message=favoriteErr.text.trim()||"Favorite update failed"
+   Qt.callLater(root.refreshCurrent)
+ }}
+ Timer{interval:1400;repeat:true;triggeredOnStart:true;running:root.shown&&root.engineReady&&!root.webActive;onTriggered:root.refreshCurrent()}
+ property bool homeMode:false
+ property string homeSection:"suggested"
+ property var homeData:({provider:"",suggested:[],recent:[],playlists:[]})
+ property string homeRequested:""
+ property string homeError:""
+ property int homeRetries:0
+ property var homeTracks:[]
+ function syncHomeTracks(){homeTracks=homeData.provider===sourceName?(homeData[homeSection]||[]):[]}
+ onHomeDataChanged:Qt.callLater(syncHomeTracks)
+ onHomeSectionChanged:Qt.callLater(syncHomeTracks)
+ function browseSource(){
+   if(!engineReady||webActive||cmd.running||favoritePending)return
+   homeMode=true;searchMode=false;selected=0;homeError="";homeRetries=0
+   loadHome()
+ }
+ function loadHome(){
+   if(!engineReady||webActive||homeProbe.running||cmd.running||!homeMode)return
+   homeRequested=sourceName
+   homeProbe.command=["/usr/bin/python3",libraryAdapter,"home",sourceName]
+   homeProbe.running=true
+ }
+ function chooseHomeSection(section){if(["suggested","playlists","recent"].includes(section)){homeSection=section;selected=0}}
+ function chooseInitialHome(){
+   if(homeData.suggested.length)homeSection="suggested"
+   else if(homeData.playlists.length)homeSection="playlists"
+   else if(homeData.recent.length)homeSection="recent"
+ }
+ Process{id:homeProbe;stdout:StdioCollector{id:homeOut}
+ stderr:StdioCollector{id:homeErr}
+ onExited:(code,status)=>{
+   if(root.homeRequested!==root.sourceName){Qt.callLater(root.loadHome);return}
+   if(code!==0){root.homeError=homeErr.text.trim()||"Library unavailable";return}
+   try{
+     let data=JSON.parse(homeOut.text)
+     if(data.provider!==root.sourceName)return
+     let first=root.homeData.provider!==data.provider||!(root.homeData[root.homeSection]||[]).length
+     root.homeData=data;root.homeError=""
+     if(first)root.chooseInitialHome()
+     if(!data.playlists.length&&root.homeRetries<2&&root.homeMode&&root.shown){root.homeRetries++;libraryRetry.restart()}
+   }catch(e){root.homeError="Invalid library response"}
+ }}
+ Timer{id:libraryRetry;interval:1500;repeat:false;onTriggered:root.loadHome()}
+ onSourceNameChanged:{homeTracks=[];homeData=({provider:"",suggested:[],recent:[],playlists:[]});currentState=({});if(homeMode){homeRetries=0;Qt.callLater(loadHome)}Qt.callLater(refreshCurrent)}
+
  property bool engineAvailable:false
+ property bool engineReady:false
+ property bool startingSonora:false
+ property int startupChecks:0
+ property bool autoLaunchAttempted:false
  function refreshEngine(){if(!engineProbe.running)engineProbe.running=true}
+ function startSonora(){
+   if(!engineAvailable||engineReady||startingSonora||runtimeProbe.running)return
+   autoLaunchAttempted=true
+   startingSonora=true
+   startupChecks=0
+   message="Starting Sonora..."
+   Quickshell.execDetached([engine])
+   startupRetry.start()
+ }
+ Timer{id:startupRetry;interval:1000;repeat:true;running:false;onTriggered:{
+   if(root.startupChecks>=20){stop();root.startingSonora=false;root.message="Sonora did not become ready. Open Sonora to retry.";return}
+   if(!runtimeProbe.running){root.startupChecks++;runtimeProbe.running=true}
+ }}
+ Process{id:runtimeProbe;command:[root.engine,"--json","current"];stdout:StdioCollector{}
+ onExited:(code,status)=>{
+   if(!root.engineAvailable)return
+   if(code===0){
+     root.engineReady=true;root.startingSonora=false;root.autoLaunchAttempted=false;startupRetry.stop();root.message=""
+     if(root.shown)root.run(["providers"])
+   }else{
+     root.engineReady=false
+     if(code===3){
+       if(!root.startingSonora&&layoutPrefs.autoStartSonora&&!root.autoLaunchAttempted)Qt.callLater(()=>root.startSonora())
+       else if(!root.startingSonora)root.message="Sonora is not running. Start it from Music sources."
+     }else if(!root.startingSonora)root.message="Sonora is unavailable. Try reopening the player."
+   }
+ }}
+
  Process{id:engineProbe;command:[root.engine,"--available"];stdout:StdioCollector{id:engineProbeOut}
  onExited:(code,status)=>{
  root.engineAvailable=code===0&&engineProbeOut.text.trim()==="true"
- if(root.engineAvailable){if(root.shown)root.run(["providers"])}
- else{root.providers=[];root.hits=[];root.queueData=({current:null,upcoming:[]});root.message=""}
+ if(root.engineAvailable){if(!runtimeProbe.running)runtimeProbe.running=true}
+ else{root.engineReady=false;root.startingSonora=false;startupRetry.stop();root.providers=[];root.hits=[];root.queueData=({current:null,upcoming:[]});root.message=""}
  }}
  property string message: ""
  property string operation: ""
- function run(a) { if(!engineAvailable||cmd.running)return; operation=a[0]; message="Working"; cmd.command=[engine,"--json"].concat(a); cmd.running=true }
+ function run(a) { if(!engineReady||cmd.running||favoritePending)return; operation=a[0]; message="Working"; cmd.command=[engine,"--json"].concat(a); cmd.running=true }
  property var lyric: ({})
  property string clock: Qt.formatDateTime(new Date(),"hh:mm")
- function label(s){return ({youtube:"YouTube Music",spotify:"Spotify",apple:"Apple Music",tidal:"TIDAL",deezer:"Deezer"})[s]||s}
+ function label(s){return ({youtube:"YouTube Music",spotify:"Spotify",apple:"Apple Music",tidal:"TIDAL",deezer:"Deezer",subsonic:"Subsonic",jellyfin:"Jellyfin",plex:"Plex"})[s]||s}
  IpcHandler {
  target:"screenflowPlugin"
  function toggle():void {if(root.editLayout)root.finishEdit(true);root.shown=!root.shown;root.sourceMenu=false;root.volumeOn=false;if(root.shown)root.refreshEngine()}
  function state():bool {return root.shown}
  function search(text:string):void {root.run(["search","--type","song","--limit","15","--",text])}
  function resultCount():int {return root.hits.length}
+ function focusStatus():string {return JSON.stringify({follow:root.followQueue,key:root.playbackFocusKey,pending:root.playbackFocusPending,index:root.selected,currentIndex:root.tracks.findIndex(t=>root.isCurrent(t)),title:root.player?root.player.trackTitle:"",artist:root.player?root.player.trackArtist:""})}
+ function setMiniPlayer(enabled:bool):void {root.setMiniPlayer(enabled)}
+ function setCoverFlow(enabled:bool):void {root.setCoverFlow(enabled)}
+ function coverFlowStatus():string {return JSON.stringify({enabled:root.coverFlowEnabled,visible:root.shown,selected:root.selected,cards:stage.coverStats()})}
+ function setImmersive(enabled:bool):void {root.setImmersive(enabled)}
+ function immersiveStatus():string {return JSON.stringify({enabled:root.immersiveEnabled,active:immersiveLoader.active,ready:!!immersiveLoader.item&&immersiveLoader.item.artworkReady,artworkMatches:!!immersiveLoader.item&&immersiveLoader.item.displayedArtwork===(root.palettePrimary||root.paletteFallback)})}
+ function miniPlayerStatus():string {return JSON.stringify({enabled:root.miniPlayerEnabled,visible:miniPanel.visible,title:root.player?root.player.trackTitle:"",width:miniPanel.width,height:miniPanel.height})}
  function selectedTitle():string {return root.tracks[root.selected]?root.tracks[root.selected].title:""}
  function hide():void {if(root.editLayout)root.finishEdit(true);root.shown=false}
  function providerMenu():void {root.sourceMenu=!root.sourceMenu}
+ function menuStatus():string {return JSON.stringify({visible:root.sourceMenu,appearance:root.sourceSettings,style:root.edgeStyle,scope:root.edgeScope})}
+ function showMenuTab(appearance:bool):void {root.sourceSettings=appearance;root.sourceMenu=true}
  function stepCard(n:int):void {root.step(n)}
  function trackCount():int {return root.tracks.length}
+ function libraryStatus():string {return JSON.stringify({mode:root.homeMode,provider:root.homeData.provider,section:root.homeSection,suggested:root.homeData.suggested.length,playlists:root.homeData.playlists.length,recent:root.homeData.recent.length,error:root.homeError,loading:homeProbe.running})}
+ function openLibrary():void {root.browseSource()}
+ function librarySection(section:string):void {root.chooseHomeSection(section)}
+ function favoriteStatus():string {return JSON.stringify({available:root.favoriteKnown,liked:root.favoriteKnown?root.currentState.liked:null,pending:root.favoritePending})}
  function playSelected():void {root.pick(root.tracks[root.selected])}
  function playback():string {return root.player&&root.player.isPlaying?"playing":"not playing"}
  function playbackSource():string {return root.playbackLabel}
@@ -180,9 +326,12 @@ Item {
  function setRailPerspective(enabled:bool):void {root.railPerspective=enabled}
  function paletteStatus():string {return JSON.stringify({mode:root.accentMode,accent:String(root.edgeColor),album:String(root.albumAccent),ready:root.paletteDone===root.paletteKey})}
  function setAccent(mode:string):void {if(["album","blue","warm"].includes(mode))root.accentMode=mode}
- function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.audioLive,rms:root.audioLevel,bass:root.bassLevel})}
+ function edgeStatus():string {return JSON.stringify({enabled:root.edgeEnabled,active:root.glowActive,running:audioProbe.running,failed:root.audioFailed,rms:root.audioLevel,bass:root.bassLevel,strength:root.edgeStrength,scope:root.edgeScope,level:root.glowLevel,desktop:desktopLights.visible,musicOverlay:root.shown,beats:root.beatSerial,beatPower:root.beatPower,beatInterval:root.beatInterval,style:root.edgeStyle,bands:root.spectrumBands})}
+ function configureLighting(enabled:bool,strength:real,scope:string):void {root.setLighting(enabled,strength,scope)}
+ function setLightingStyle(style:string):void {root.setEdgeStyle(style)}
  function currentMode():string {return root.playbackMode}
  function engineStatus():bool {return root.engineAvailable}
+ function engineReadyStatus():bool {return root.engineReady}
  function detectedPlayers():string {return JSON.stringify(root.playbackTargets)}
  function playbackCapabilities():string {let p=root.player;return JSON.stringify({source:root.playbackLabel,available:!!p,playPause:!!p&&p.canTogglePlaying,next:!!p&&p.canGoNext,previous:!!p&&p.canGoPrevious,seek:!!p&&p.canSeek,volume:!!p&&p.volumeSupported,shuffle:!!p&&p.shuffleSupported,repeat:!!p&&p.loopSupported,raise:!!p&&p.canRaise})}
  }
@@ -191,14 +340,16 @@ Item {
  stdout:StdioCollector{id:out}
  stderr:StdioCollector{id:err}
  onExited:(code,status)=>{
+ if(code===3){root.engineReady=false;root.message="Sonora stopped. Checking connection...";root.refreshEngine();return}
  if(code!==0){root.message=err.text.trim()||out.text.trim()||"Engine unavailable";return}
- try{let v=JSON.parse(out.text);if(root.operation==="providers"){root.providers=v;root.message="Choose a source or search"}else if(root.operation==="search"){root.searchMode=true;root.hits=v;root.message=v.length+" results"}else{root.message="Done"}}catch(e){root.message=out.text.trim()||"Done"}
- if(root.operation==="provider"){root.hits=[];root.selected=0;Qt.callLater(()=>root.run(["providers"]))}
+ try{let v=JSON.parse(out.text);if(root.operation==="providers"){root.providers=v;root.message="Choose a source or search";if(root.homeMode||(!root.webActive&&(!root.player||!root.player.trackTitle)&&!root.queueData.current&&!root.queueData.upcoming.length&&!root.hits.length)){root.homeMode=true;Qt.callLater(root.loadHome)}}else if(root.operation==="search"){root.homeMode=false;root.searchMode=true;root.hits=v;root.message=v.length+" results"}else{root.message="Done"}}catch(e){root.message=out.text.trim()||"Done"}
+ if(root.operation==="provider"){root.hits=[];root.homeMode=true;root.searchMode=false;root.homeData=({provider:"",suggested:[],recent:[],playlists:[]});root.homeRetries=0;root.selected=0;Qt.callLater(()=>root.run(["providers"]))}
+ if(root.operation==="play"){root.homeMode=false;root.searchMode=false;root.selected=0;Qt.callLater(root.refreshCurrent)}
  }
  }
  Process {id:lp;command:[root.engine,"--json","lyrics"];stdout:StdioCollector{id:lo} onExited:(code,status)=>{try{root.lyric=code===0?JSON.parse(lo.text):({})}catch(e){root.lyric=({})}}}
- Timer {interval:1000;repeat:true;running:root.shown;onTriggered:{root.clock=Qt.formatDateTime(new Date(),"hh:mm");if(root.player){root.player.positionChanged();if(root.engineAvailable&&!root.webActive&&root.lyricsOn&&root.player.trackTitle&&!lp.running)lp.running=true}}}
- Component.onCompleted:if(shown)refreshEngine()
+ Timer {interval:1000;repeat:true;running:root.shown||root.miniVisible;onTriggered:{root.clock=Qt.formatDateTime(new Date(),"hh:mm");if(root.player){root.player.positionChanged();if(root.shown&&root.engineReady&&!root.webActive&&root.lyricsOn&&root.player.trackTitle&&!lp.running)lp.running=true}}}
+ Component.onCompleted:if(shown||layoutPrefs.autoStartSonora)refreshEngine()
  property bool sourceMenu:false
  property bool lyricsOn:false
  property bool volumeOn:false
@@ -249,7 +400,7 @@ Item {
    queueSnapshot=snapshot;queueData=incoming
    if(selectedKey){const index=tracks.findIndex(t=>trackKey(t)===selectedKey);if(index>=0)selected=index;else if(followQueue)requestPlaybackFocus()}
  }
- function isCurrent(t){return !!(player&&t&&player.trackTitle&&t.title===player.trackTitle&&(!artist(t)||!player.trackArtist||artist(t)===player.trackArtist))}
+ function isCurrent(t){return !!(player&&t&&t.kind!=="playlist"&&player.trackTitle&&t.title===player.trackTitle&&(!artist(t)||!player.trackArtist||artist(t)===player.trackArtist))}
  function gestureSteps(delta,threshold){if(!isFinite(delta)||!isFinite(threshold)||threshold<=0)return 0;return Math.max(-4,Math.min(4,Math.round(-delta/threshold)))}
  property string queueBridge:decodeURIComponent(Qt.resolvedUrl("browser-bridge/native_host.py").toString().replace(/^file:\/\//,""))
  property var webQueue:({})
@@ -260,17 +411,17 @@ Item {
  }
  Timer{interval:1600;repeat:true;triggeredOnStart:true;running:root.shown&&root.webActive&&root.playbackLabel==="YouTube Music Web";onTriggered:{if(!webQueueRead.running&&root.player){webQueueRead.command=[root.queueBridge,"read",root.player.trackTitle];webQueueRead.running=true}}}
  Process{id:webQueueSelect;stdout:StdioCollector{} onExited:(code,status)=>{if(code!==0)root.message="Web queue changed; try again"}}
- property var tracks:webActive?webTracks:searchMode&&hits.length?hits:(queueData.current?[queueData.current.track].concat(queueData.upcoming.map(x=>x.track)):queueData.upcoming.map(x=>x.track))
+ property var tracks:webActive?webTracks:homeMode?homeTracks:searchMode&&hits.length?hits:(queueData.current?[queueData.current.track].concat(queueData.upcoming.map(x=>x.track)):queueData.upcoming.map(x=>x.track))
  property string sourceName:(providers.find(p=>p.current)||{slug:"youtube"}).slug
  function artist(t){return t?(t.by||(t.artists||[]).join(", ")||""):""}
- function fallbackArt(t){return !webActive&&sourceName==="youtube"&&t&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/mqdefault.jpg":""}
- function art(t){return !t?"":isCurrent(t)&&player.trackArtUrl?player.trackArtUrl:t.cover?t.cover:sourceName==="youtube"&&t.kind==="song"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/mqdefault.jpg":""}
- function pick(t){if(!t)return;if(webActive){if(webQueueReady&&t.index!==undefined&&!webQueueSelect.running){if(t.current||t.title===player.trackTitle){if(!player.isPlaying&&player.canTogglePlaying)player.togglePlaying()}else{webQueueSelect.command=[queueBridge,"select",webQueue.token,String(t.index),t.title,webQueue.current];webQueueSelect.running=true}}else if(!webQueueReady&&player&&!player.isPlaying&&player.canTogglePlaying)player.togglePlaying();return}if(t.link)run(["play",t.link]);else if(sourceName==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||""))run(["play","https://music.youtube.com/watch?v="+t.id]);else run(["play","--search",t.title+" "+artist(t)])}
+ function fallbackArt(t){return !webActive&&sourceName==="youtube"&&t&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/hqdefault.jpg":""}
+ function art(t){return !t?"":t.kind==="playlist"&&!t.cover?String(Qt.resolvedUrl("assets/icons/playlist.svg")):t.cover?t.cover:isCurrent(t)&&player.trackArtUrl?player.trackArtUrl:sourceName==="youtube"&&t.kind==="song"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/hqdefault.jpg":""}
+ function pick(t){if(!t)return;if(!webActive&&t.provider&&t.provider!==sourceName){message="Music source changed; refresh";return}if(webActive){if(webQueueReady&&t.index!==undefined&&!webQueueSelect.running){if(t.current||t.title===player.trackTitle){if(!player.isPlaying&&player.canTogglePlaying)player.togglePlaying()}else{webQueueSelect.command=[queueBridge,"select",webQueue.token,String(t.index),t.title,webQueue.current];webQueueSelect.running=true}}else if(!webQueueReady&&player&&!player.isPlaying&&player.canTogglePlaying)player.togglePlaying();return}if(t.link)run(["play",t.link]);else if(sourceName==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||""))run(["play","https://music.youtube.com/watch?v="+t.id]);else run(["play","--search",t.title+" "+artist(t)])}
  Process {id:qp;command:[root.engine,"--json","queue"];stdout:StdioCollector{id:qo} onExited:(code,status)=>{if(code===0)try{root.updateQueue(qo.text)}catch(e){}}}
- Timer{interval:1600;running:root.shown&&root.engineAvailable&&!root.webActive;repeat:true;triggeredOnStart:true;onTriggered:if(!qp.running)qp.running=true}
+ Timer{interval:1600;running:root.shown&&root.engineReady&&!root.webActive;repeat:true;triggeredOnStart:true;onTriggered:if(!qp.running)qp.running=true}
  onHitsChanged:selected=0
  // Follow actual playback on track changes or reopening; preserve manual browsing between events.
- readonly property bool followQueue:webActive||!(searchMode&&hits.length)
+ readonly property bool followQueue:webActive||(!homeMode&&!(searchMode&&hits.length))
  readonly property string playbackFocusKey:player&&player.trackTitle?JSON.stringify([player.dbusName,String((player.metadata||{})["mpris:trackid"]||""),player.trackTitle,player.trackArtist]):""
  property bool playbackFocusPending:true
  function requestPlaybackFocus(){playbackFocusPending=true;Qt.callLater(root.syncPlaybackFocus)}
@@ -282,14 +433,92 @@ Item {
  onTracksChanged:Qt.callLater(()=>{if(root.selected>=root.tracks.length)root.selected=0;root.syncPlaybackFocus()})
  component Ink:Text{textFormat:Text.PlainText;color:"#f4efed";font.family:"sans-serif";elide:Text.ElideRight}
  component Glass:Rectangle{id:glass;radius:18;color:"#a3222022";border.width:1;border.color:"#3bffffff";gradient:Gradient{GradientStop{position:0;color:Qt.lighter(glass.color,1.38)} GradientStop{position:.45;color:glass.color} GradientStop{position:1;color:Qt.darker(glass.color,1.12)}}}
+ component BrandMark:Item{
+ id:mark;property string name:"";property string desktopEntry:"";property bool loaded:artIcon.status===Image.Ready||fallbackIcon.status===Image.Ready
+ Image{id:artIcon;anchors.fill:parent;source:root.brandIcon(mark.name,mark.desktopEntry);fillMode:Image.PreserveAspectFit;smooth:true;sourceSize.width:48;sourceSize.height:48;visible:status===Image.Ready}
+ Image{id:fallbackIcon;anchors.fill:parent;visible:artIcon.status===Image.Error;source:visible?Qt.resolvedUrl("assets/icons/music.svg"):"";fillMode:Image.PreserveAspectFit;smooth:true}
+ }
+ component CyclePicker:Rectangle{
+ id:picker
+ property var values:[]
+ property var labels:[]
+ property string current:""
+ property real u:1
+ readonly property int currentIndex:Math.max(0,values.indexOf(current))
+ signal chosen(string value)
+ implicitHeight:30*u;radius:8*u;color:"#252e39";border.width:1;border.color:"#465364"
+ function advance(delta){if(values.length)chosen(values[(currentIndex+delta+values.length)%values.length])}
+ RowLayout{anchors.fill:parent;anchors.margins:2*picker.u;spacing:2*picker.u
+ Tool{text:"‹";Layout.preferredWidth:26*picker.u;Layout.fillHeight:true;hint:"Previous option";onClicked:picker.advance(-1)}
+ Ink{Layout.fillWidth:true;text:picker.labels[picker.currentIndex]||"";font.pixelSize:11*picker.u;font.weight:Font.Medium;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}
+ Tool{text:"›";Layout.preferredWidth:26*picker.u;Layout.fillHeight:true;hint:"Next option";onClicked:picker.advance(1)}
+ }
+ }
+ component GlassToggle:Switch{
+ id:sw;property real u:1
+ implicitWidth:36*u;implicitHeight:22*u;padding:0
+ indicator:Rectangle{x:sw.leftPadding;y:(sw.height-height)/2;width:34*sw.u;height:18*sw.u;radius:height/2;color:sw.checked?root.edgeColor:"#3a4350";border.width:1;border.color:sw.checked?Qt.lighter(root.edgeColor,1.25):"#596473"
+ Behavior on color{ColorAnimation{duration:130}}
+ Rectangle{x:sw.checked?parent.width-width-2*sw.u:2*sw.u;anchors.verticalCenter:parent.verticalCenter;width:14*sw.u;height:width;radius:width/2;color:"#f6f7fa";Behavior on x{NumberAnimation{duration:140;easing.type:Easing.OutCubic}}}
+ }
+ contentItem:Item{}
+ background:Item{}
+ HoverHandler{cursorShape:Qt.PointingHandCursor}
+ }
  component Tool:Button{
- id:b;property string glyph:"";property string hint:({prev:"Previous track · Ctrl+Left",next:"Next track · Ctrl+Right",play:"Play · Space",pause:"Pause · Space",shuffle:"Shuffle",repeat:"Repeat",youtube:"Music sources",more:"Music sources",lyrics:"Lyrics",queue:"Switch search / queue",volume:"Volume · Ctrl+Up/Down"})[glyph]||"";implicitWidth:30;implicitHeight:30;padding:3;focusPolicy:Qt.TabFocus
+ id:b;property string glyph:"";property url iconSource:"";property color textTone:"#f5efed";property string hint:({prev:"Previous track · Ctrl+Left",next:"Next track · Ctrl+Right",play:"Play · Space",pause:"Pause · Space",shuffle:"Shuffle",repeat:"Repeat",youtube:"Music sources",more:"Music sources",lyrics:"Lyrics",queue:"Switch search / queue",volume:"Volume · Ctrl+Up/Down"})[glyph]||"";implicitWidth:30;implicitHeight:30;padding:3;focusPolicy:Qt.TabFocus
  ToolTip.visible:b.hovered&&!!b.hint
  ToolTip.delay:650
  ToolTip.text:b.hint
  HoverHandler{cursorShape:b.enabled?Qt.PointingHandCursor:Qt.ArrowCursor}
- contentItem:Item{Glyph{anchors.centerIn:parent;width:14;height:14;visible:!!b.glyph;glyph:b.glyph;ink:b.enabled?"#f5efed":"#66ffffff"} Text{anchors.fill:parent;visible:!b.glyph;text:b.text;color:b.enabled?"#f5efed":"#66ffffff";font.pixelSize:13;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}}
+ contentItem:Item{Glyph{anchors.centerIn:parent;width:14;height:14;visible:!!b.glyph&&!String(b.iconSource);glyph:b.glyph;ink:b.enabled?"#f5efed":"#66ffffff"} Image{anchors.centerIn:parent;width:16;height:16;source:b.iconSource;fillMode:Image.PreserveAspectFit;smooth:true;visible:!!String(b.iconSource)} Text{anchors.fill:parent;visible:!b.glyph&&!String(b.iconSource);text:b.text;color:b.enabled?b.textTone:"#66ffffff";font.pixelSize:13;horizontalAlignment:Text.AlignHCenter;verticalAlignment:Text.AlignVCenter}}
  background:Rectangle{radius:16;color:b.down?"#55ffffff":b.hovered?"#28ffffff":"transparent";border.width:b.visualFocus?1:0;border.color:"#bfffffff"}
+ }
+ PanelWindow{
+ id:desktopLights
+ // Independent visual-only layer, not the interactive music overlay.
+ visible:root.desktopLightWanted&&root.glowActive
+ anchors{left:true;right:true;top:true;bottom:true}
+ exclusionMode:ExclusionMode.Ignore
+ WlrLayershell.layer:WlrLayer.Overlay
+ WlrLayershell.namespace:"screenflow-edge-light"
+ WlrLayershell.keyboardFocus:WlrKeyboardFocus.None
+ mask:Region{width:0;height:0}
+ color:"transparent"
+ Loader{anchors.fill:parent;active:desktopLights.visible&&root.edgeStyle==="orbit"
+ sourceComponent:Component{DesktopEdgeFlow{active:desktopLights.visible;level:root.glowLevel;strength:root.edgeStrength;colorTone:root.edgeColor;beatSerial:root.beatSerial;beatPower:root.beatPower;beatInterval:root.beatInterval}}}
+ Loader{anchors.fill:parent;active:desktopLights.visible&&root.edgeStyle!=="orbit"
+ sourceComponent:Component{DesktopEdgeStyles{active:desktopLights.visible;mode:root.edgeStyle;strength:root.edgeStrength;tone:root.edgeColor;bands:root.spectrumBands;bass:root.bassLevel;rms:root.audioLevel;beatSerial:root.beatSerial;beatPower:root.beatPower}}}
+ }
+ PanelWindow{
+ id:miniPanel
+ visible:root.miniVisible
+ anchors{top:true;right:true}
+ margins{top:48;right:18}
+ implicitWidth:366;implicitHeight:78
+ exclusionMode:ExclusionMode.Ignore
+ WlrLayershell.layer:WlrLayer.Top
+ WlrLayershell.namespace:"screenflow-mini"
+ WlrLayershell.keyboardFocus:WlrKeyboardFocus.None
+ color:"transparent"
+ Glass{id:miniGlass;anchors.fill:parent;radius:18;color:"#f0252932"
+ Rectangle{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:12;height:1;color:"#4dffffff"}
+ RowLayout{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.leftMargin:10;anchors.rightMargin:8;anchors.topMargin:10;height:48;spacing:3
+ AlbumArt{Layout.preferredWidth:46;Layout.preferredHeight:46;radius:9;url:root.player?root.player.trackArtUrl:""}
+ ColumnLayout{Layout.fillWidth:true;Layout.minimumWidth:0;spacing:3
+ Ink{Layout.fillWidth:true;text:root.player?root.player.trackTitle:"";font.pixelSize:12;font.weight:Font.DemiBold}
+ Ink{Layout.fillWidth:true;text:root.player?root.player.trackArtist:"";font.pixelSize:10;color:"#bcc8d2"}
+ }
+ Tool{Layout.preferredWidth:25;Layout.preferredHeight:30;glyph:"prev";enabled:!!root.player&&root.player.canGoPrevious;onClicked:root.previousTrack()}
+ Tool{Layout.preferredWidth:30;Layout.preferredHeight:30;glyph:root.player&&root.player.isPlaying?"pause":"play";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.playPause()}
+ Tool{Layout.preferredWidth:25;Layout.preferredHeight:30;glyph:"next";enabled:!!root.player&&root.player.canGoNext;onClicked:root.nextTrack()}
+ Tool{Layout.preferredWidth:24;text:"↗";hint:"Open ScreenFlow";onClicked:root.open("{}")}
+ Tool{Layout.preferredWidth:22;text:"×";hint:"Disable mini player";onClicked:root.setMiniPlayer(false)}
+ }
+ Rectangle{anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.leftMargin:12;anchors.rightMargin:12;anchors.bottomMargin:9;height:3;radius:2;color:"#37ffffff"
+ Rectangle{height:parent.height;radius:2;color:root.edgeColor;width:parent.width*(root.player&&root.player.length>0?Math.max(0,Math.min(1,root.player.position/root.player.length)):0);Behavior on width{NumberAnimation{duration:200}}}
+ }
+ }
  }
  PanelWindow{
  visible:root.shown
@@ -299,16 +528,17 @@ Item {
  WlrLayershell.namespace:"screenflow-glass"
  WlrLayershell.keyboardFocus:root.shown?WlrKeyboardFocus.Exclusive:WlrKeyboardFocus.None
  color:"transparent"
- EdgeGlow{anchors.fill:parent;active:root.audioLive;level:root.bassLevel;colorTone:root.edgeColor}
  MouseArea{anchors.fill:parent;onClicked:{if(root.sourceMenu||root.volumeOn){root.sourceMenu=false;root.volumeOn=false}else if(!root.editLayout)root.shown=false}}
  FocusScope{
  id:stage;anchors.fill:parent;focus:true
  Keys.priority:Keys.AfterItem
  Keys.onPressed:event=>root.handleKey(event)
  Item{id:keyTarget;focus:true;width:0;height:0}
+ Loader{id:immersiveLoader;anchors.fill:parent;z:-1;active:root.shown&&root.immersiveEnabled;sourceComponent:Component{ImmersiveBackdrop{artwork:root.palettePrimary||root.paletteFallback;accent:root.albumAccent;pulse:root.glowActive?root.glowLevel:0}}}
  Shortcut{sequence:"Esc";enabled:root.shown;autoRepeat:false;onActivated:root.dismiss()}
+ Shortcut{sequence:"Ctrl+I";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.setImmersive(!root.immersiveEnabled)}
  Shortcut{sequence:"Ctrl+E";enabled:root.shown;autoRepeat:false;onActivated:if(root.editLayout)root.finishEdit(true);else root.startEdit()}
- Shortcut{sequence:"Ctrl+F";enabled:root.shown&&!root.editLayout;autoRepeat:false;onActivated:{if(root.engineAvailable&&!root.webActive){query.forceActiveFocus();query.selectAll()}}}
+ Shortcut{sequence:"Ctrl+F";enabled:root.shown&&!root.editLayout;autoRepeat:false;onActivated:{if(root.engineReady&&!root.webActive){query.forceActiveFocus();query.selectAll()}}}
  Shortcut{sequence:"Ctrl+Right";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.nextTrack()}
  Shortcut{sequence:"Ctrl+Left";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.previousTrack()}
  Connections{target:root;function onShownChanged(){if(root.shown)Qt.callLater(()=>keyTarget.forceActiveFocus())}}
@@ -326,58 +556,77 @@ Item {
  function resizeWidget(n,k){let a=root.widgetConfig(n);root.setWidget(n,a.dx,a.dy,k)}
  function layoutGeometry(){let r={};for(let n of ["clock","rail","flow","bars"]){let w=itemFor(n);r[n]={x:w.x,y:w.y,width:w.width*w.scale,height:w.height*w.scale,scale:w.scale}}return r}
 
- function coverStats(){let total=0,ready=0;for(let i=0;i<coverRepeater.count;i++){let c=coverRepeater.itemAt(i);if(c&&Math.abs(c.delta)<=2){total++;if(c.artworkReady)ready++}}return {visible:total,ready:ready}}
+ function coverStats(){let total=0,ready=0;for(let i=0;i<coverRepeater.count;i++){let c=coverRepeater.itemAt(i);if(c&&Math.abs(c.delta)<=(root.coverFlowEnabled?2:1)){total++;if(c.artworkReady)ready++}}return {visible:total,ready:ready}}
  Item{
  id:side;width:225*stage.u;height:194*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("clock",width,height);x:stage.wx("clock",width,scale);y:stage.wy("clock",height,scale)
- Ink{anchors.horizontalCenter:parent.horizontalCenter;y:0;text:Qt.formatDateTime(new Date(),"ddd MMM d");font.pixelSize:12*stage.u;color:"#d9cdca"}
- Item{id:clockBox;y:18*stage.u;width:parent.width;height:176*stage.u
- Ink{id:clockText;anchors.centerIn:parent;text:root.clock;font.family:"Adwaita Sans";font.styleName:"ExtraLight";font.pixelSize:158*stage.u;font.weight:Font.ExtraLight;elide:Text.ElideNone;color:"#e6ded8"
- transform:Scale{origin.x:clockText.width/2;origin.y:clockText.height/2;xScale:Math.min(1,clockBox.width/Math.max(1,clockText.width));yScale:1.10}}
+ Column{id:clockStack;anchors.centerIn:parent;width:parent.width;spacing:3*stage.u
+ Ink{id:clockText;width:parent.width;text:root.clock;font.family:"sans-serif";font.weight:Font.Bold;font.pixelSize:88*stage.u;fontSizeMode:Text.HorizontalFit;minimumPixelSize:24;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideNone;color:"#f5f2ef"}
+ Ink{width:parent.width;text:Qt.formatDateTime(new Date(),"dddd, d MMMM");font.family:"sans-serif";font.weight:Font.DemiBold;font.pixelSize:15*stage.u;fontSizeMode:Text.HorizontalFit;minimumPixelSize:9;horizontalAlignment:Text.AlignHCenter;elide:Text.ElideNone;color:"#ece7e3"}
  }
  }
  Item{
  id:rail
- width:225*stage.u;height:Math.max(160*stage.u,stage.height*.76-204*stage.u);transformOrigin:Item.TopLeft;scale:stage.widgetScale("rail",width,height);x:stage.wx("rail",width,scale);y:stage.wy("rail",height,scale)
- transform:Rotation{origin.x:0;origin.y:rail.height*.32;axis{x:0;y:1;z:0}angle:root.railPerspective?18:0;Behavior on angle{NumberAnimation{duration:300;easing.type:Easing.OutCubic}}}
- ColumnLayout{anchors.fill:parent;spacing:5*stage.u
- RowLayout{Layout.fillWidth:true
- AlbumArt{Layout.preferredWidth:32*stage.u;Layout.preferredHeight:32*stage.u;url:root.player?root.player.trackArtUrl:""}
+ width:214*stage.u;height:Math.max(160*stage.u,stage.height*.76-204*stage.u);transformOrigin:Item.TopLeft;scale:stage.widgetScale("rail",width,height);x:stage.wx("rail",width,scale);y:stage.wy("rail",height,scale)
+ transform:Rotation{origin.x:0;origin.y:rail.height*.32;axis{x:0;y:1;z:0}angle:root.railPerspective?12:0;Behavior on angle{NumberAnimation{duration:300;easing.type:Easing.OutCubic}}}
+ Rectangle{anchors.fill:parent;anchors.margins:-4*stage.u;radius:13*stage.u;color:"#85131a22";border.width:1;border.color:"#35ffffff"
+ gradient:Gradient{GradientStop{position:0;color:"#a52f3944"} GradientStop{position:.32;color:"#981a232d"} GradientStop{position:1;color:"#87101720"}}
+ Rectangle{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:9*stage.u;height:1;color:"#48ffffff"}
+ }
+ EdgeGlow{anchors.fill:parent;cornerRadius:14*stage.u;active:root.lights("rail");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
+ Rectangle{anchors.right:parent.right;anchors.top:parent.top;anchors.bottom:parent.bottom;anchors.topMargin:34*stage.u;anchors.bottomMargin:12*stage.u;width:1;color:"#13ffffff"}
+ ColumnLayout{anchors.fill:parent;spacing:6*stage.u
+ RowLayout{Layout.fillWidth:true;spacing:5*stage.u
+ AlbumArt{Layout.preferredWidth:27*stage.u;Layout.preferredHeight:27*stage.u;url:root.art(root.paletteTrack)|| (root.player?root.player.trackArtUrl:"")}
  ColumnLayout{Layout.fillWidth:true;spacing:1
- Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?"Up Next":"Now playing"):root.searchMode&&root.hits.length?"Search results":"Continue Playing";font.bold:true;font.pixelSize:12*stage.u}
- Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?root.playbackLabel+" - Live queue":root.playbackLabel):root.searchMode&&root.hits.length?root.label(root.sourceName):"Your listening queue";font.pixelSize:10*stage.u;color:"#d1ffffff"}
+ Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?"Up Next":"Now playing"):root.homeMode?(root.homeSection==="playlists"?"Your playlists":root.homeSection==="recent"?"Recently played":"Suggested tracks"):root.searchMode&&root.hits.length?"Search results":"Continue Playing";font.bold:true;font.pixelSize:11.5*stage.u}
+ Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?root.playbackLabel+" - Live queue":root.playbackLabel):root.homeMode?root.label(root.sourceName):root.searchMode&&root.hits.length?root.label(root.sourceName):"Your listening queue";font.pixelSize:9.5*stage.u;color:"#baffffff"}
  }
- Tool{text:root.player&&root.player.isPlaying?"Ⅱ":"▶";hint:"Play / Pause";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.playPause()}
- Tool{text:"↻";hint:"Refresh Sonora queue";enabled:root.engineAvailable&&!root.webActive;onClicked:if(!qp.running)qp.running=true}
+ Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;glyph:root.player&&root.player.isPlaying?"pause":"play";hint:"Play / Pause";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.playPause()}
+ Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;text:"↻";hint:root.homeMode?"Refresh library":"Refresh Sonora queue";enabled:root.engineReady&&!root.webActive;onClicked:{if(root.homeMode){root.homeRetries=0;root.loadHome()}else if(!qp.running)qp.running=true}}
  }
- ListView{id:list;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:4*stage.u;model:root.tracks
+ RowLayout{visible:root.homeMode&&!root.webActive;Layout.fillWidth:true;spacing:2*stage.u
+ Repeater{model:[{k:"suggested",t:"Suggested"},{k:"playlists",t:"Playlists"},{k:"recent",t:"Recent"}]
+ delegate:Tool{required property var modelData;Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:0;Layout.preferredHeight:24*stage.u;text:modelData.t;textTone:root.homeSection===modelData.k?root.edgeColor:"#c3ffffff";onClicked:root.chooseHomeSection(modelData.k)}}
+ }
+ ListView{id:list;Layout.fillWidth:true;Layout.fillHeight:true;clip:true;spacing:3*stage.u;model:root.tracks
  keyNavigationEnabled:false
  boundsBehavior:Flickable.StopAtBounds
  flickDeceleration:1800
  ScrollBar.vertical:ScrollBar{policy:ScrollBar.AsNeeded;width:4;interactive:true}
  currentIndex:root.tracks.length?root.selected:-1
- Connections{target:root;function onSelectedChanged(){if(root.tracks.length)Qt.callLater(()=>list.positionViewAtIndex(root.selected,ListView.Contain))}}
+ Connections{target:root;function onSelectedChanged(){Qt.callLater(()=>{if(root.tracks.length)list.positionViewAtIndex(root.selected,ListView.Contain)})}}
  delegate:Rectangle{required property var modelData;required property int index
- id:railRow;property bool current:root.isCurrent(modelData);width:list.width;height:(railRow.current?60:42)*stage.u;radius:10*stage.u;clip:true
- color:railRow.current?"#a378716e":area.containsMouse?"#65333135":index===root.selected?"#382d292c":"#33221f23";border.width:railRow.current?1:index===root.selected?.7:0;border.color:current?root.accentAlpha(.92):"#42ffffff";opacity:railRow.current||index===root.selected?1:Math.max(.78,1-index*.018)
- Rectangle{anchors.fill:parent;anchors.margins:1;radius:railRow.radius-1;visible:railRow.current;gradient:Gradient{GradientStop{position:0;color:"#44ffffff"} GradientStop{position:.55;color:"#08ffffff"} GradientStop{position:1;color:root.accentAlpha(.25)}}}
- Rectangle{anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.margins:2;height:1.5;radius:1;visible:railRow.current;opacity:root.audioLive?.55+root.bassLevel*.45:.55;gradient:Gradient{orientation:Gradient.Horizontal;GradientStop{position:0;color:root.accentAlpha(0)} GradientStop{position:.5;color:root.edgeColor} GradientStop{position:1;color:root.accentAlpha(0)}}}
-
- RowLayout{anchors.fill:parent;anchors.margins:9*stage.u;spacing:9*stage.u
- AlbumArt{Layout.preferredWidth:33*stage.u;Layout.preferredHeight:33*stage.u;url:root.art(modelData);fallback:root.fallbackArt(modelData)}
- ColumnLayout{Layout.fillWidth:true;spacing:3
- Ink{Layout.fillWidth:true;text:modelData.title||"Unknown";font.bold:railRow.current;font.pixelSize:12*stage.u;color:railRow.current?Qt.lighter(root.edgeColor,1.35):"#f5f2f0"}
- Ink{Layout.fillWidth:true;text:root.artist(modelData);font.pixelSize:10*stage.u;color:"#d9ffffff"}
+ id:railRow
+ property bool current:root.isCurrent(modelData)
+ property bool focused:index===root.selected
+ width:list.width;height:(current?52:36)*stage.u;radius:9*stage.u;clip:true
+ color:current?Qt.rgba(.18,.17,.20,.86):area.containsMouse?"#a544505d":focused?"#883b4856":"#552d3641"
+ border.width:current?1.2:focused?.7:.5
+ border.color:current?root.accentAlpha(.68):focused?"#42ffffff":"#17ffffff"
+ opacity:current||focused?1:Math.max(.25,Math.min(1,(list.height-(y-list.contentY))/Math.max(1,58*stage.u)))
+ Rectangle{anchors.fill:parent;anchors.margins:1;radius:railRow.radius-1;visible:railRow.current
+ gradient:Gradient{GradientStop{position:0;color:"#60ffffff"} GradientStop{position:.48;color:"#18ffffff"} GradientStop{position:1;color:root.accentAlpha(.26)}}}
+ Rectangle{visible:railRow.current;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:3*stage.u;height:1;color:"#70ffffff"}
+ Rectangle{visible:railRow.current;anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.margins:2*stage.u;height:1;opacity:root.glowActive?.45+root.glowLevel*.55:.55
+ gradient:Gradient{orientation:Gradient.Horizontal;GradientStop{position:0;color:root.accentAlpha(0)} GradientStop{position:.5;color:root.edgeColor} GradientStop{position:1;color:root.accentAlpha(0)}}}
+ RowLayout{anchors.fill:parent;anchors.leftMargin:7*stage.u;anchors.rightMargin:8*stage.u;anchors.topMargin:3*stage.u;anchors.bottomMargin:3*stage.u;spacing:8*stage.u
+ AlbumArt{Layout.preferredWidth:(railRow.current?35:27)*stage.u;Layout.preferredHeight:(railRow.current?35:27)*stage.u;radius:5*stage.u;url:root.art(modelData);fallback:root.fallbackArt(modelData)}
+ ColumnLayout{Layout.fillWidth:true;spacing:1*stage.u
+ Ink{Layout.fillWidth:true;text:modelData.title||"Unknown";font.weight:railRow.current?Font.DemiBold:Font.Medium;font.pixelSize:11.5*stage.u;color:railRow.current?Qt.lighter(root.edgeColor,1.4):"#f5f2f0";style:Text.Outline;styleColor:"#58000000"}
+ Ink{Layout.fillWidth:true;text:root.artist(modelData);font.pixelSize:9.5*stage.u;color:"#bcffffff";style:Text.Outline;styleColor:"#44000000"}
  }
- Row{visible:railRow.current&&!!root.player&&root.player.isPlaying;spacing:2;Layout.preferredWidth:16;Layout.preferredHeight:15
- Repeater{model:3;delegate:Rectangle{required property int index;width:3;radius:1.5;color:root.edgeColor;anchors.bottom:parent.bottom;height:3+Math.min(12,root.audioLevel*13*(1-index*.12)+root.bassLevel*(index+1));Behavior on height{NumberAnimation{duration:80}}}}
+ Row{visible:railRow.current&&!!root.player&&root.player.isPlaying;spacing:2*stage.u;Layout.preferredWidth:15*stage.u;Layout.preferredHeight:13*stage.u
+ Repeater{model:3;delegate:Rectangle{required property int index;width:2.5*stage.u;radius:1.25*stage.u;color:root.edgeColor;anchors.verticalCenter:parent.verticalCenter;height:(3+Math.min(10,root.glowLevel*11*(1-index*.13)))*stage.u;Behavior on height{NumberAnimation{duration:90}}}}
  }
  }
  MouseArea{id:area;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selected=index;root.pick(modelData);keyTarget.forceActiveFocus()}}
  }}
- Ink{Layout.fillWidth:true;visible:!root.tracks.length;text:root.webActive?"Start playback in "+root.playbackLabel:root.engineAvailable?"Search to find your music":"Start a media player";font.pixelSize:12*stage.u;color:"#d9ffffff"}
+ Ink{Layout.fillWidth:true;visible:!root.tracks.length;text:root.webActive?"Start playback in "+root.playbackLabel:root.homeMode?(homeProbe.running?"Loading library…":root.homeError|| (root.homeSection==="suggested"?"No queued suggestions yet":root.homeSection==="playlists"?"No playable saved playlists":"No recent queue tracks")):root.engineAvailable?"Search to find your music":"Start a media player";font.pixelSize:12*stage.u;color:"#d9ffffff"}
  }
  }
  Item{id:flow;clip:true;width:620*stage.u;height:270*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("flow",width,height);x:stage.wx("flow",width,scale);y:stage.wy("flow",height,scale)
+ EdgeGlow{anchors.fill:parent;cornerRadius:18*stage.u;active:root.lights("flow");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
+ property real cardSpacing:(root.coverFlowEnabled?102:206)*stage.u
  property real dragTravel:0
  property real dragOffset:drag.active?Math.max(-300*stage.u,Math.min(300*stage.u,dragTravel)):0
  DragHandler{
@@ -389,7 +638,7 @@ Item {
    onActiveTranslationChanged:if(active)flow.dragTravel=activeTranslation.x
    onActiveChanged:{
      if(active){flow.dragTravel=activeTranslation.x;keyTarget.forceActiveFocus()}
-     else{const n=root.gestureSteps(flow.dragTravel,102*stage.u);flow.dragTravel=0;if(n)root.step(n)}
+     else{const n=root.gestureSteps(flow.dragTravel,flow.cardSpacing);flow.dragTravel=0;if(n)root.step(n)}
    }
  }
 
@@ -397,16 +646,16 @@ Item {
  delegate:Rectangle{id:card;required property int index
  property int delta:((index-root.selected+root.tracks.length+Math.floor(root.tracks.length/2))%Math.max(1,root.tracks.length))-Math.floor(root.tracks.length/2)
  property int actual:index
- opacity:Math.abs(delta)<=2?(delta===0?1:Math.abs(delta)===1?.96:.86):0
+ opacity:Math.abs(delta)<=2?(root.coverFlowEnabled?(delta===0?1:Math.abs(delta)===1?.96:.86):1):0
  visible:opacity>0
  Behavior on opacity{NumberAnimation{duration:180}}
  property var track:root.tracks[actual]
  property bool artworkReady:cardArt.ready
  width:196*stage.u;height:249*stage.u
- x:flow.width/2-width/2+delta*102*stage.u+flow.dragOffset
- y:flow.height/2-height/2+Math.abs(delta)*8*stage.u;z:10-Math.abs(delta);scale:1-Math.min(2,Math.abs(delta))*.095+(cardHover.hovered&&!drag.active&&delta===0?.025:0)
+ x:flow.width/2-width/2+delta*flow.cardSpacing+flow.dragOffset
+ y:flow.height/2-height/2+(root.coverFlowEnabled?Math.abs(delta)*8*stage.u:0);z:10-Math.abs(delta);scale:(root.coverFlowEnabled?1-Math.min(2,Math.abs(delta))*.095:1)+(cardHover.hovered&&!drag.active&&delta===0?.025:0)
  radius:10*stage.u;color:"#b2443f40";border.width:1.3;border.color:cardHover.hovered?"#edffffff":delta===0?root.accentAlpha(.8):"#65ffffff";gradient:Gradient{GradientStop{position:0;color:"#bd79736f"} GradientStop{position:1;color:card.delta===0?Qt.tint("#e12e292b",root.accentAlpha(.12)):"#c3322c2f"}}
- transform:Rotation{origin.x:card.width/2;origin.y:card.height/2;axis{x:0;y:1;z:0}angle:card.delta===0?0:(card.delta<0?38:-38);Behavior on angle{NumberAnimation{duration:320;easing.type:Easing.OutCubic}}}
+ transform:Rotation{origin.x:card.width/2;origin.y:card.height/2;axis{x:0;y:1;z:0}angle:!root.coverFlowEnabled||card.delta===0?0:(card.delta<0?38:-38);Behavior on angle{NumberAnimation{duration:320;easing.type:Easing.OutCubic}}}
  Behavior on x{enabled:!drag.active;NumberAnimation{duration:320;easing.type:Easing.OutCubic}}
  Behavior on y{NumberAnimation{duration:250;easing.type:Easing.OutCubic}}
  Behavior on scale{NumberAnimation{duration:320;easing.type:Easing.OutCubic}}
@@ -418,7 +667,7 @@ Item {
  }}
  Column{anchors.centerIn:parent;spacing:9;visible:!root.tracks.length
  Ink{anchors.horizontalCenter:parent.horizontalCenter;text:"Your music, in focus.";font.pixelSize:28*stage.u;font.weight:Font.Light}
- Ink{anchors.horizontalCenter:parent.horizontalCenter;text:root.webActive?"Start music in "+root.playbackLabel:root.engineAvailable?"Search "+root.label(root.sourceName)+" to get started":"Automatic detects compatible media players";font.pixelSize:13*stage.u;color:"#d1ffffff"}
+ Ink{anchors.horizontalCenter:parent.horizontalCenter;text:root.webActive?"Start music in "+root.playbackLabel:root.homeMode?"Choose another library tab or search":root.engineAvailable?"Search "+root.label(root.sourceName)+" to get started":"Automatic detects compatible media players";font.pixelSize:13*stage.u;color:"#d1ffffff"}
  }
  WheelHandler{
  property real accumulated:0
@@ -444,14 +693,18 @@ Item {
  }
  Column{id:bars;width:568*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("bars",width,height);x:stage.wx("bars",width,scale);y:stage.wy("bars",height,scale);spacing:7*stage.u
  Glass{width:parent.width;height:31*stage.u;radius:height/2;color:"#8b181619"
- RowLayout{anchors.fill:parent;anchors.leftMargin:12*stage.u;anchors.rightMargin:8*stage.u;spacing:5
- Ink{text:"⌕";font.pixelSize:18*stage.u;color:"#c9ffffff"}
- TextField{id:query;Layout.fillWidth:true;enabled:root.engineAvailable&&!root.webActive;placeholderText:root.webActive?"Browse in "+root.playbackLabel:root.engineAvailable?"Search "+root.label(root.sourceName):"Play music in any compatible app";placeholderTextColor:"#d9ffffff";color:"#fff";font.pixelSize:12*stage.u;background:null;selectByMouse:true;onAccepted:if(text.trim()){root.run(["search","--type","song","--limit","15","--",text.trim()]);keyTarget.forceActiveFocus()}}
- Tool{text:"↵";hint:"Search · Enter";enabled:root.engineAvailable&&!root.webActive&&!cmd.running&&query.text.trim()!=="";onClicked:{root.run(["search","--type","song","--limit","15","--",query.text.trim()]);keyTarget.forceActiveFocus()}}
+ RowLayout{id:searchRow;anchors.left:parent.left;anchors.right:parent.right;anchors.leftMargin:12*stage.u;anchors.rightMargin:8*stage.u;anchors.verticalCenter:parent.verticalCenter;anchors.verticalCenterOffset:-1*stage.u;height:26*stage.u;spacing:8*stage.u;layoutDirection:Qt.LeftToRight
+ Item{Layout.alignment:Qt.AlignVCenter;Layout.preferredWidth:16*stage.u;Layout.preferredHeight:16*stage.u
+ Canvas{anchors.centerIn:parent;width:16*stage.u;height:16*stage.u
+ onPaint:{let c=getContext("2d");c.reset();c.scale(width/24,height/24);c.strokeStyle="#d9ffffff";c.lineWidth=1.8;c.lineCap="round";c.beginPath();c.arc(10,10,6,0,Math.PI*2);c.stroke();c.beginPath();c.moveTo(14.5,14.5);c.lineTo(20,20);c.stroke()}
+ }}
+ TextField{id:query;Layout.fillWidth:true;Layout.alignment:Qt.AlignVCenter;Layout.preferredHeight:26*stage.u;Layout.minimumHeight:26*stage.u;Layout.maximumHeight:26*stage.u;padding:0;verticalAlignment:TextInput.AlignVCenter;topPadding:0;bottomPadding:0;enabled:root.engineReady&&!root.webActive;placeholderText:root.webActive?"Browse in "+root.playbackLabel:root.startingSonora?"Starting Sonora...":root.engineReady?"Search "+root.label(root.sourceName):root.engineAvailable?"Start Sonora from Music sources":"Play music in any compatible app";placeholderTextColor:"#d9ffffff";color:"#fff";font.pixelSize:12*stage.u;background:null;selectByMouse:true;onAccepted:if(text.trim()){root.run(["search","--type","song","--limit","15","--",text.trim()]);keyTarget.forceActiveFocus()}}
+ Tool{text:"↵";Layout.alignment:Qt.AlignVCenter;Layout.preferredWidth:26*stage.u;Layout.preferredHeight:26*stage.u;Layout.minimumHeight:26*stage.u;Layout.maximumHeight:26*stage.u;padding:0;hint:"Search · Enter";enabled:root.engineReady&&!root.webActive&&!cmd.running&&query.text.trim()!=="";onClicked:{root.run(["search","--type","song","--limit","15","--",query.text.trim()]);keyTarget.forceActiveFocus()}}
  }}
  Glass{id:playerBar;width:parent.width;height:44*stage.u;radius:height/2
+ EdgeGlow{anchors.fill:parent;cornerRadius:playerBar.radius;active:root.lights("player");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
  RowLayout{anchors.fill:parent;anchors.leftMargin:7*stage.u;anchors.rightMargin:7*stage.u;anchors.topMargin:4*stage.u;anchors.bottomMargin:4*stage.u;spacing:1
- Tool{glyph:root.brandGlyph(root.webActive?root.playbackLabel:root.sourceName);hint:"Playback source · "+root.playbackLabel;onClicked:root.sourceMenu=!root.sourceMenu}
+ Tool{iconSource:root.brandIcon(root.webActive?root.playbackLabel:root.sourceName,root.webActive&&root.player?root.player.desktopEntry:"");hint:"Playback source · "+root.playbackLabel;onClicked:root.sourceMenu=!root.sourceMenu}
  Tool{glyph:"shuffle";enabled:root.webActive?!!root.player&&root.player.shuffleSupported:!!root.sonoraPlayer;hint:root.player&&root.player.shuffleSupported?(root.player.shuffle?"Shuffle on":"Shuffle off"):"Shuffle unavailable";onClicked:if(root.webActive)root.player.shuffle=!root.player.shuffle;else root.run(["shuffle","toggle"])}
  Tool{glyph:"prev";enabled:!!root.player&&root.player.canGoPrevious;onClicked:root.player.previous()}
  Tool{glyph:root.player&&root.player.isPlaying?"pause":"play";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.player.togglePlaying()}
@@ -465,73 +718,151 @@ Item {
  background:Rectangle{x:seek.leftPadding;y:seek.height/2-1;width:seek.availableWidth;height:2;color:"#55ffffff";Rectangle{width:seek.visualPosition*parent.width;height:2;color:root.edgeColor}}
  handle:Rectangle{width:5;height:5;opacity:seek.hovered||seek.pressed?1:0;radius:3;x:seek.leftPadding+seek.visualPosition*(seek.availableWidth-width);y:seek.height/2-height/2;color:"#eee"}
  }}
+ Tool{Layout.preferredWidth:24*stage.u;Layout.minimumWidth:20*stage.u;visible:!root.webActive;iconSource:Qt.resolvedUrl(root.favoriteKnown&&root.currentState.liked?"assets/icons/heart-filled.svg":"assets/icons/heart.svg");opacity:root.favoriteKnown?1:.4;enabled:root.favoriteKnown&&!root.favoritePending&&!cmd.running&&!currentProbe.running;hint:root.favoritePending?"Saving favorite…":root.favoriteKnown?(root.currentState.liked?"Remove from favorites":"Add to favorites"):"Favorite unavailable";onClicked:root.toggleFavorite()}
  Tool{glyph:"more";onClicked:root.sourceMenu=!root.sourceMenu}
- Tool{glyph:"lyrics";enabled:root.engineAvailable&&!root.webActive;onClicked:root.lyricsOn=!root.lyricsOn}
- Tool{glyph:"queue";enabled:root.engineAvailable&&!root.webActive;onClicked:{root.searchMode=!root.searchMode;root.selected=0}}
+ Tool{glyph:"lyrics";enabled:root.engineReady&&!root.webActive;onClicked:root.lyricsOn=!root.lyricsOn}
+ Tool{glyph:"queue";enabled:root.engineReady&&!root.webActive;hint:root.homeMode?"Back to playing queue":"Browse music library";onClicked:{if(root.homeMode){root.homeMode=false;root.searchMode=false;root.selected=0}else root.browseSource()}}
  Tool{glyph:"volume";enabled:!!root.player&&root.player.volumeSupported;onClicked:root.volumeOn=!root.volumeOn}
  }}
  Ink{anchors.horizontalCenter:parent.horizontalCenter;text:root.playbackLabel+" · "+(root.playbackMode==="auto"?"Auto":"Manual");font.pixelSize:10*stage.u;color:"#d9ffffff"}
  Ink{anchors.horizontalCenter:parent.horizontalCenter;text:root.message;visible:!!root.message && root.message!=="Choose a source or search" && root.message!=="Done";color:"#d9ffffff";font.pixelSize:11*stage.u}
  }
- Glass{visible:root.sourceMenu;width:306*stage.u;height:Math.max(48,Math.min(sourceCol.implicitHeight+20*stage.u,Math.max(bars.y+playerBar.y*bars.scale-8,stage.height-bars.y-bars.height*bars.scale-8)));x:Math.max(8,Math.min(stage.width-width-8,bars.x));y:bars.y+playerBar.y*bars.scale>=height+8?bars.y+playerBar.y*bars.scale-height+1:Math.min(stage.height-height-8,bars.y+bars.height*bars.scale+4);z:25;color:"#b13c393b";radius:22*stage.u
- Flickable{anchors.fill:parent;anchors.margins:10*stage.u;contentWidth:width;contentHeight:sourceCol.implicitHeight;clip:true;boundsBehavior:Flickable.StopAtBounds;ScrollBar.vertical:ScrollBar{}
- ColumnLayout{id:sourceCol;width:parent.width;spacing:5
- Ink{Layout.fillWidth:true;text:"PLAYBACK TARGET";font.pixelSize:10;color:"#baffffff";leftPadding:9;topPadding:6;bottomPadding:4}
- Repeater{model:root.playbackTargets.filter(x=>x.mode!=="auto")
- delegate:Rectangle{
- required property var modelData
- Layout.fillWidth:true;Layout.preferredHeight:46*stage.u;radius:14
- color:root.playbackMode===modelData.mode?"#69ffffff":targetHover.containsMouse?"#35ffffff":"#18ffffff"
- border.width:root.playbackMode===modelData.mode?1:0;border.color:"#50ffffff"
- RowLayout{anchors.fill:parent;anchors.margins:8;spacing:9
- Rectangle{Layout.preferredWidth:28;Layout.preferredHeight:28;radius:8;color:modelData.color
- Glyph{anchors.centerIn:parent;width:16;height:16;glyph:root.brandGlyph(modelData.title)}}
- ColumnLayout{Layout.fillWidth:true;spacing:1
- Ink{Layout.fillWidth:true;text:modelData.title;font.bold:true;font.pixelSize:13}
- Ink{Layout.fillWidth:true;text:modelData.available?modelData.detail:"Offline";font.pixelSize:10;color:"#c5ffffff"}
+ Rectangle{
+ id:sourcePanel
+ visible:root.sourceMenu
+ property real u:stage.u
+ property real above:bars.y+playerBar.y*bars.scale-10*u
+ property real below:stage.height-bars.y-bars.height*bars.scale-10*u
+ width:Math.min(284*u,stage.width-16*u)
+ height:Math.min(440*u,Math.max(80*u,Math.max(above,below)),menuHead.height+sourceCol.implicitHeight+22*u)
+ x:Math.max(8*u,Math.min(stage.width-width-8*u,bars.x))
+ y:above>=height?above-height:Math.max(8*u,Math.min(stage.height-height-8*u,bars.y+bars.height*bars.scale+8*u))
+ z:25;radius:16*u;clip:true
+ color:"#fa191d25";border.width:1;border.color:"#38556574"
+ gradient:Gradient{GradientStop{position:0;color:"#fa242b35"} GradientStop{position:1;color:"#fc151922"}}
+ // Consume background clicks so the popup does not dismiss itself.
+ MouseArea{anchors.fill:parent;onClicked:mouse=>mouse.accepted=true}
+ Item{id:menuHead;anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:10*sourcePanel.u;height:65*sourcePanel.u
+ RowLayout{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;height:25*sourcePanel.u;spacing:6*sourcePanel.u
+ Ink{Layout.fillWidth:true;text:"Music & appearance";font.pixelSize:14*sourcePanel.u;font.weight:Font.DemiBold}
+ Tool{text:"×";Layout.preferredWidth:24*sourcePanel.u;Layout.preferredHeight:24*sourcePanel.u;hint:"Close";onClicked:root.sourceMenu=false}
  }
- Ink{text:root.playbackMode===modelData.mode?"✓":"";font.pixelSize:14}
- }
- MouseArea{id:targetHover;anchors.fill:parent;enabled:modelData.available;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:root.selectPlayback(modelData.mode)}
- }
- }
- Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#25ffffff"}
- Ink{Layout.fillWidth:true;text:"SONORA MUSIC SOURCES";font.pixelSize:10;color:"#baffffff";leftPadding:9;topPadding:6;bottomPadding:4}
- Repeater{model:root.providers
- delegate:Rectangle{
- required property var modelData
- Layout.fillWidth:true;Layout.preferredHeight:46*stage.u;radius:14;color:modelData.current&&root.playbackMode==="sonora"?"#69ffffff":providerHover.containsMouse?"#35ffffff":"#18ffffff"
- border.width:modelData.current&&root.playbackMode==="sonora"?1:0;border.color:"#4affffff"
- RowLayout{anchors.fill:parent;anchors.margins:9;spacing:9
- Rectangle{Layout.preferredWidth:28;Layout.preferredHeight:28;radius:8;color:root.sourceColor(modelData.slug)
- Glyph{anchors.centerIn:parent;width:17;height:17;glyph:root.brandGlyph(modelData.slug);ink:"white"}}
- ColumnLayout{Layout.fillWidth:true;spacing:1
- Ink{Layout.fillWidth:true;text:root.label(modelData.slug);font.pixelSize:14;font.bold:true}
- Ink{Layout.fillWidth:true;text:modelData.current?"Current source":modelData.stored?"Connected":"Connect account";font.pixelSize:10;color:"#baffffff"}
- }
- Ink{text:modelData.current&&root.playbackMode==="sonora"?"✓":"›";font.pixelSize:15;color:"#d9ffffff"}
- }
- MouseArea{id:providerHover;anchors.fill:parent;hoverEnabled:true;onClicked:{root.selectPlayback("sonora");if(modelData.stored)root.run(["provider",modelData.slug]);else{root.shown=false;Quickshell.execDetached([root.engine])}}}
- }}
- Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#25ffffff"}
- Rectangle{Layout.fillWidth:true;Layout.preferredHeight:44*stage.u;radius:12;color:root.playbackMode==="auto"?"#69ffffff":autoHover.containsMouse?"#35ffffff":"#18ffffff"
- RowLayout{anchors.fill:parent;anchors.margins:10;spacing:10
- Ink{text:"✦";font.pixelSize:19} Ink{Layout.fillWidth:true;text:"Automatic";font.bold:true;font.pixelSize:14} Ink{text:root.playbackMode==="auto"?"✓":"";font.pixelSize:14}}
- MouseArea{id:autoHover;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:root.selectPlayback("auto")}}
- Tool{Layout.fillWidth:true;visible:root.webActive&&!!root.player&&root.player.canRaise;text:"Open active player";onClicked:{root.player.raise();root.shown=false}}
- Tool{Layout.fillWidth:true;text:"Customize widgets  (Ctrl+E)";onClicked:root.startEdit()}
- Tool{Layout.fillWidth:true;text:root.sourceSettings?"Hide appearance settings":"Appearance settings";onClicked:root.sourceSettings=!root.sourceSettings}
- RowLayout{visible:root.sourceSettings;Layout.fillWidth:true;spacing:5
- Ink{Layout.fillWidth:true;text:"Accent";font.pixelSize:12}
- Repeater{model:[{m:"album",t:"Auto",c:root.albumAccent},{m:"blue",t:"Blue",c:"#65a8ff"},{m:"warm",t:"Warm",c:"#ffae69"}]
- delegate:Rectangle{required property var modelData;Layout.preferredWidth:52;Layout.preferredHeight:28;radius:8;color:root.accentMode===modelData.m?"#44ffffff":"#12ffffff";border.color:root.accentMode===modelData.m?modelData.c:"#22ffffff";border.width:1
- Row{anchors.centerIn:parent;spacing:4;Rectangle{width:8;height:8;radius:4;color:modelData.c;anchors.verticalCenter:parent.verticalCenter} Ink{text:modelData.t;font.pixelSize:10}}
- MouseArea{anchors.fill:parent;cursorShape:Qt.PointingHandCursor;onClicked:root.accentMode=modelData.m}}
- }}
- Tool{visible:root.sourceSettings;Layout.fillWidth:true;text:root.railPerspective?"Sidebar: Perspective":"Sidebar: Flat";onClicked:root.railPerspective=!root.railPerspective}
- Tool{visible:root.sourceSettings;Layout.fillWidth:true;text:root.edgeEnabled?"Edge lighting: On":"Edge lighting: Off";onClicked:{root.edgeEnabled=!root.edgeEnabled}}
- Tool{Layout.fillWidth:true;visible:root.engineAvailable;text:"Open Sonora";onClicked:{root.shown=false;Quickshell.execDetached([root.engine])}}
+ Rectangle{anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;height:29*sourcePanel.u;radius:8*sourcePanel.u;color:"#20101822"
+ RowLayout{anchors.fill:parent;anchors.margins:2*sourcePanel.u;spacing:2*sourcePanel.u
+ Repeater{model:[{name:"Sources",appearance:false},{name:"Appearance",appearance:true}]
+ delegate:Rectangle{required property var modelData
+ Layout.fillWidth:true;Layout.fillHeight:true;radius:6*sourcePanel.u;color:root.sourceSettings===modelData.appearance?"#354250":tabHover.containsMouse?"#26303a":"transparent"
+ Ink{anchors.centerIn:parent;text:modelData.name;font.pixelSize:11*sourcePanel.u;font.weight:root.sourceSettings===modelData.appearance?Font.DemiBold:Font.Normal;color:root.sourceSettings===modelData.appearance?"#ffffff":"#bac4d0"}
+ MouseArea{id:tabHover;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.sourceSettings=modelData.appearance;menuScroll.contentY=0}}
  }}}
+ }}
+ Flickable{id:menuScroll;anchors.top:menuHead.bottom;anchors.topMargin:5*sourcePanel.u;anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.leftMargin:10*sourcePanel.u;anchors.rightMargin:10*sourcePanel.u;anchors.bottomMargin:8*sourcePanel.u
+ contentWidth:width;contentHeight:sourceCol.implicitHeight;clip:true;boundsBehavior:Flickable.StopAtBounds
+ ScrollBar.vertical:ScrollBar{policy:ScrollBar.AsNeeded;width:3*sourcePanel.u}
+ ColumnLayout{id:sourceCol;width:menuScroll.width;spacing:5*sourcePanel.u
+ // Sources tab
+ ColumnLayout{visible:!root.sourceSettings;Layout.fillWidth:true;spacing:4*sourcePanel.u
+ Ink{Layout.fillWidth:true;text:"PLAYBACK TARGET";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:4*sourcePanel.u;bottomPadding:2*sourcePanel.u}
+ Repeater{model:root.playbackTargets
+ delegate:Rectangle{required property var modelData
+ property bool chosen:root.playbackMode===modelData.mode
+ Layout.fillWidth:true;Layout.preferredHeight:34*sourcePanel.u;radius:7*sourcePanel.u
+ color:chosen?"#354350":targetHover.containsMouse?"#29323d":"#222a34"
+ border.width:chosen?1:0;border.color:root.accentAlpha(.8)
+ RowLayout{anchors.fill:parent;anchors.margins:5*sourcePanel.u;spacing:7*sourcePanel.u
+ Rectangle{Layout.preferredWidth:22*sourcePanel.u;Layout.preferredHeight:22*sourcePanel.u;radius:6*sourcePanel.u;color:"#151b24"
+ BrandMark{anchors.centerIn:parent;width:17*sourcePanel.u;height:17*sourcePanel.u;name:modelData.title;desktopEntry:modelData.desktopEntry||""}}
+ Ink{Layout.fillWidth:true;text:modelData.title;font.weight:Font.DemiBold;font.pixelSize:11*sourcePanel.u}
+ Ink{text:modelData.available?modelData.detail:"Offline";font.pixelSize:9*sourcePanel.u;color:"#b2becc";Layout.maximumWidth:78*sourcePanel.u}
+ Ink{text:chosen?"✓":"";font.pixelSize:11*sourcePanel.u;color:"#b8d8ff";Layout.preferredWidth:12*sourcePanel.u}
+ }
+ MouseArea{id:targetHover;anchors.fill:parent;enabled:modelData.available;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selectPlayback(modelData.mode);if(modelData.mode==="sonora")Qt.callLater(root.browseSource)}}
+ }}
+ Ink{Layout.fillWidth:true;visible:root.providers.length>0;text:"MUSIC SERVICES";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:6*sourcePanel.u;bottomPadding:2*sourcePanel.u}
+ GridLayout{Layout.fillWidth:true;columns:2;columnSpacing:5*sourcePanel.u;rowSpacing:4*sourcePanel.u
+ Repeater{model:root.providers
+ delegate:Rectangle{required property var modelData
+ property bool chosen:!!modelData.current
+ Layout.fillWidth:true;Layout.preferredWidth:120*sourcePanel.u;Layout.minimumWidth:0;Layout.preferredHeight:42*sourcePanel.u;radius:7*sourcePanel.u
+ color:chosen?"#354350":providerHover.containsMouse?"#2e3844":"#222a34"
+ border.width:chosen?1:0;border.color:root.accentAlpha(.8)
+ RowLayout{anchors.fill:parent;anchors.margins:5*sourcePanel.u;spacing:5*sourcePanel.u
+ Rectangle{Layout.preferredWidth:21*sourcePanel.u;Layout.preferredHeight:21*sourcePanel.u;radius:6*sourcePanel.u;color:"#151b24"
+ BrandMark{anchors.centerIn:parent;width:17*sourcePanel.u;height:17*sourcePanel.u;name:modelData.slug}}
+ ColumnLayout{Layout.fillWidth:true;Layout.minimumWidth:0;spacing:1
+ Ink{Layout.fillWidth:true;text:root.label(modelData.slug);font.pixelSize:10*sourcePanel.u;font.weight:Font.DemiBold}
+ Ink{Layout.fillWidth:true;text:modelData.current?"Active":modelData.stored?"Connected":"Connect";font.pixelSize:9*sourcePanel.u;color:modelData.current?"#acd2ff":"#a7b2bf"}
+ }
+ }
+ MouseArea{id:providerHover;anchors.fill:parent;hoverEnabled:true;cursorShape:Qt.PointingHandCursor;onClicked:{root.selectPlayback("sonora");if(modelData.stored){if(modelData.current)Qt.callLater(root.browseSource);else root.run(["provider",modelData.slug])}else{root.shown=false;Quickshell.execDetached([root.engine])}}}
+ }}}
+ Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#33434e5e"}
+ RowLayout{Layout.fillWidth:true;spacing:3*sourcePanel.u
+ Tool{Layout.fillWidth:true;Layout.preferredHeight:28*sourcePanel.u;visible:root.engineAvailable;text:root.startingSonora?"Starting…":root.engineReady?"Open Sonora":"Start Sonora";enabled:!root.startingSonora;onClicked:{if(root.engineReady){root.shown=false;Quickshell.execDetached([root.engine])}else root.startSonora()}}
+ Tool{Layout.fillWidth:true;Layout.preferredHeight:28*sourcePanel.u;visible:root.webActive&&!!root.player&&root.player.canRaise;text:"Open player";onClicked:{root.player.raise();root.shown=false}}
+ Tool{Layout.fillWidth:true;Layout.preferredHeight:28*sourcePanel.u;text:"Appearance ›";onClicked:{root.sourceSettings=true;menuScroll.contentY=0}}
+ }
+ }
+ // Appearance tab
+ ColumnLayout{visible:root.sourceSettings;Layout.fillWidth:true;spacing:5*sourcePanel.u
+ Ink{Layout.fillWidth:true;text:"DESKTOP LIGHTING";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:4*sourcePanel.u}
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Audio reactive";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:root.edgeEnabled;onToggled:root.setLighting(checked,root.edgeStrength,root.edgeScope)}
+ }
+ RowLayout{visible:root.edgeEnabled;Layout.fillWidth:true
+ Ink{text:"Style";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
+ CyclePicker{Layout.fillWidth:true;Layout.preferredHeight:30*sourcePanel.u;u:sourcePanel.u;visible:root.edgeScope==="screen";values:root.lightingStyles;labels:["Beat Orbit","Spectrum Bars","Spectral Aurora","Corner Bloom"];current:root.edgeStyle;onChosen:value=>root.setEdgeStyle(value)}
+ Ink{visible:root.edgeScope!=="screen";text:"Widget glow";font.pixelSize:11*sourcePanel.u;color:"#a3b0bf"}
+ }
+ RowLayout{visible:root.edgeEnabled;Layout.fillWidth:true
+ Ink{text:"Scope";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
+ CyclePicker{Layout.fillWidth:true;Layout.preferredHeight:30*sourcePanel.u;u:sourcePanel.u;values:["screen","rail","flow","player","all"];labels:["Screen edges","Sidebar","Cover flow","Player","All widgets"];current:root.edgeScope;onChosen:value=>root.setLighting(true,root.edgeStrength,value)}
+ }
+ RowLayout{visible:root.edgeEnabled;Layout.fillWidth:true
+ Ink{text:"Strength";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
+ Slider{id:strengthSlider;Layout.fillWidth:true;Layout.preferredHeight:24*sourcePanel.u;from:.15;to:1;stepSize:.05;value:root.edgeStrength;onMoved:{root.edgeStrength=value;root.saveLighting()}
+ background:Rectangle{x:strengthSlider.leftPadding;y:strengthSlider.height/2-height/2;width:strengthSlider.availableWidth;height:4*sourcePanel.u;radius:height/2;color:"#3b4653"
+ Rectangle{width:strengthSlider.visualPosition*parent.width;height:parent.height;radius:height/2;color:root.edgeColor}}
+ handle:Rectangle{x:strengthSlider.leftPadding+strengthSlider.visualPosition*(strengthSlider.availableWidth-width);y:strengthSlider.height/2-height/2;width:12*sourcePanel.u;height:width;radius:width/2;color:"#f6f7fa";border.width:1;border.color:root.edgeColor}
+ }
+ Ink{text:Math.round(root.edgeStrength*100)+"%";font.pixelSize:10*sourcePanel.u}
+ }
+ Ink{visible:root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:9*sourcePanel.u;color:root.audioFailed?"#ffad95":"#a3b0bf";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?"Live speaker audio":"Waiting for playback"}
+ Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#33434e5e"}
+ Ink{Layout.fillWidth:true;text:"WIDGETS & PLAYER";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:2*sourcePanel.u}
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"3D CoverFlow";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:root.coverFlowEnabled;onToggled:root.setCoverFlow(checked)}
+ }
+ Ink{Layout.fillWidth:true;text:root.coverFlowEnabled?"Perspective cards":"Flat album cards";font.pixelSize:9*sourcePanel.u;color:"#a3b0bf"}
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Immersive mode";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:root.immersiveEnabled;onToggled:root.setImmersive(checked)}
+ }
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Mini player";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:root.miniPlayerEnabled;onToggled:root.setMiniPlayer(checked)}
+ }
+ RowLayout{Layout.fillWidth:true;spacing:4*sourcePanel.u
+ Ink{text:"Accent";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
+ Repeater{model:[{m:"album",t:"Auto",c:root.albumAccent},{m:"blue",t:"Blue",c:"#65a8ff"},{m:"warm",t:"Warm",c:"#ffae69"}]
+ delegate:Rectangle{required property var modelData;Layout.fillWidth:true;Layout.preferredHeight:25*sourcePanel.u;radius:6*sourcePanel.u;color:root.accentMode===modelData.m?"#354350":"#222a34";border.color:root.accentMode===modelData.m?modelData.c:"#33434e5e";border.width:1
+ Row{anchors.centerIn:parent;spacing:4*sourcePanel.u;Rectangle{width:7*sourcePanel.u;height:7*sourcePanel.u;radius:4*sourcePanel.u;color:modelData.c;anchors.verticalCenter:parent.verticalCenter} Ink{text:modelData.t;font.pixelSize:9*sourcePanel.u}}
+ MouseArea{anchors.fill:parent;cursorShape:Qt.PointingHandCursor;onClicked:root.accentMode=modelData.m}
+ }}}
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Sidebar perspective";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:root.railPerspective;onToggled:root.railPerspective=checked}
+ }
+ RowLayout{visible:root.engineAvailable;Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Auto-start Sonora";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:layoutPrefs.autoStartSonora;onToggled:{layoutPrefs.autoStartSonora=checked;layoutPrefs.setValue("autoStartSonora",checked);layoutPrefs.sync();if(checked){root.autoLaunchAttempted=false;root.refreshEngine()}}}
+ }
+ Tool{Layout.fillWidth:true;Layout.preferredHeight:28*sourcePanel.u;text:"Customize widgets  ›";onClicked:root.startEdit()}
+ }
+ }}
+ }
  Glass{visible:root.volumeOn;x:Math.max(8,bars.x+bars.width*bars.scale-width);y:bars.y>=height+16?bars.y-height-8:Math.min(stage.height-height-8,bars.y+bars.height*bars.scale+4);width:170*stage.u;height:48*stage.u;z:26;color:"#bd292529"
  Slider{anchors.fill:parent;anchors.margins:8;from:0;to:1;value:root.player?root.player.volume:0;enabled:!!root.player&&root.player.volumeSupported;onMoved:if(root.player&&root.player.volumeSupported)root.player.volume=value}}
  Item{

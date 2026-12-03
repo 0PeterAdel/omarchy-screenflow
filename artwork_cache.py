@@ -14,10 +14,24 @@ def valid(p):
   with p.open('rb') as f:h=f.read(16)
   return h.startswith((b'\xff\xd8\xff',b'\x89PNG\r\n\x1a\n')) or (h.startswith(b'RIFF') and h[8:12]==b'WEBP')
  except OSError:return False
+def high_res(url):
+ if not allowed(url):return url
+ host=urlparse(url).hostname or ""
+ if host.endswith((".googleusercontent.com",".ggpht.com")):
+  return re.sub(r"(?<==)w\d+-h\d+","w640-h640",url,count=1)
+ return url
+
+def video_variants(url):
+ if not allowed(url):return []
+ u=urlparse(url)
+ m=re.fullmatch(r"/vi/([A-Za-z0-9_-]{11})/[^/]+\.jpg",u.path)
+ if u.hostname!="i.ytimg.com" or not m:return []
+ return ["https://i.ytimg.com/vi/"+m.group(1)+"/"+q+".jpg" for q in ("maxresdefault","sddefault","hqdefault")]
+
 def get(primary,fallback):
- urls=list(dict.fromkeys(u for u in (primary,fallback) if allowed(u)))
+ urls=list(dict.fromkeys(u for u in ([high_res(primary)] if not video_variants(primary) else video_variants(primary))+[primary]+video_variants(fallback)+[fallback] if allowed(u)))
  if not urls:return ''
- key=hashlib.sha256('\n'.join(urls).encode()).hexdigest()
+ key=hashlib.sha256(b"hd-v2"+'\n'.join(urls).encode()).hexdigest()
  dest=CACHE/(key+'.img')
  with (CACHE/(key+'.lock')).open('a') as lock:
   fcntl.flock(lock,fcntl.LOCK_EX)
