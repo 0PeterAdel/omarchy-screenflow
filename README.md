@@ -75,6 +75,11 @@ Remove the optional user keybind or browser bridge registration if you added the
 
 ## Features
 
+- Optional Immersive Mode in Appearance: softly blurred current album artwork, animated transitions and a color-adaptive spotlight. It only runs while the full overlay is open and does not change your wallpaper.
+
+![Immersive Mode on Omarchy](docs/screenshots/immersive-mode.webp)
+
+
 - Optional compact Mini Player in Appearance settings: shows current artwork, title, progress and transport controls while the full overlay is closed. Disabled by default.
 
 ![Mini Player on Omarchy](docs/screenshots/mini-player.webp)

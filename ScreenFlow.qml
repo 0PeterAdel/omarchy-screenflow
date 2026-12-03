@@ -23,6 +23,8 @@ Item {
  property alias edgeScope:layoutPrefs.edgeScope
  property alias edgeStyle:layoutPrefs.edgeStyle
  property alias miniPlayerEnabled:layoutPrefs.miniPlayerEnabled
+ property alias immersiveEnabled:layoutPrefs.immersiveEnabled
+ function setImmersive(enabled){immersiveEnabled=enabled;layoutPrefs.setValue("immersiveEnabled",enabled);layoutPrefs.sync()}
  readonly property bool miniVisible:miniPlayerEnabled&&!shown&&!!player&&!!player.trackTitle
  function setMiniPlayer(enabled){miniPlayerEnabled=enabled;layoutPrefs.setValue("miniPlayerEnabled",enabled);layoutPrefs.sync()}
  property var spectrumBands:Array(12).fill(0)
@@ -34,7 +36,7 @@ Item {
  property bool railPerspective:true
  property bool sourceSettings:false
  property bool editLayout:false
- Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen";property string edgeStyle:"orbit";property bool miniPlayerEnabled:false}
+ Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen";property string edgeStyle:"orbit";property bool miniPlayerEnabled:false;property bool immersiveEnabled:false}
  function decodeLayout(raw){try{let a=JSON.parse(raw);return a&&typeof a==="object"&&!Array.isArray(a)?a:({})}catch(e){return ({})}}
  property var layoutDraft:decodeLayout(layoutPrefs.layoutJson)
  function widgetConfig(name){let a=layoutDraft[name]||{};return {dx:isFinite(a.dx)?Number(a.dx):0,dy:isFinite(a.dy)?Number(a.dy):0,s:isFinite(a.s)?Math.max(.65,Math.min(1.35,Number(a.s))):1}}
@@ -290,6 +292,8 @@ Item {
  function resultCount():int {return root.hits.length}
  function focusStatus():string {return JSON.stringify({follow:root.followQueue,key:root.playbackFocusKey,pending:root.playbackFocusPending,index:root.selected,currentIndex:root.tracks.findIndex(t=>root.isCurrent(t)),title:root.player?root.player.trackTitle:"",artist:root.player?root.player.trackArtist:""})}
  function setMiniPlayer(enabled:bool):void {root.setMiniPlayer(enabled)}
+ function setImmersive(enabled:bool):void {root.setImmersive(enabled)}
+ function immersiveStatus():string {return JSON.stringify({enabled:root.immersiveEnabled,active:immersiveLoader.active,ready:!!immersiveLoader.item&&immersiveLoader.item.artworkReady,artworkMatches:!!immersiveLoader.item&&immersiveLoader.item.displayedArtwork===(root.palettePrimary||root.paletteFallback)})}
  function miniPlayerStatus():string {return JSON.stringify({enabled:root.miniPlayerEnabled,visible:miniPanel.visible,title:root.player?root.player.trackTitle:"",width:miniPanel.width,height:miniPanel.height})}
  function selectedTitle():string {return root.tracks[root.selected]?root.tracks[root.selected].title:""}
  function hide():void {if(root.editLayout)root.finishEdit(true);root.shown=false}
@@ -526,6 +530,7 @@ Item {
  Keys.priority:Keys.AfterItem
  Keys.onPressed:event=>root.handleKey(event)
  Item{id:keyTarget;focus:true;width:0;height:0}
+ Loader{id:immersiveLoader;anchors.fill:parent;z:-1;active:root.shown&&root.immersiveEnabled;sourceComponent:Component{ImmersiveBackdrop{artwork:root.palettePrimary||root.paletteFallback;accent:root.albumAccent;pulse:root.glowActive?root.glowLevel:0}}}
  Shortcut{sequence:"Esc";enabled:root.shown;autoRepeat:false;onActivated:root.dismiss()}
  Shortcut{sequence:"Ctrl+E";enabled:root.shown;autoRepeat:false;onActivated:if(root.editLayout)root.finishEdit(true);else root.startEdit()}
  Shortcut{sequence:"Ctrl+F";enabled:root.shown&&!root.editLayout;autoRepeat:false;onActivated:{if(root.engineReady&&!root.webActive){query.forceActiveFocus();query.selectAll()}}}
@@ -820,6 +825,10 @@ Item {
  Ink{visible:root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:9*sourcePanel.u;color:root.audioFailed?"#ffad95":"#a3b0bf";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?"Live speaker audio":"Waiting for playback"}
  Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#33434e5e"}
  Ink{Layout.fillWidth:true;text:"WIDGETS & PLAYER";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:2*sourcePanel.u}
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Immersive mode";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:root.immersiveEnabled;onToggled:root.setImmersive(checked)}
+ }
  RowLayout{Layout.fillWidth:true
  Ink{Layout.fillWidth:true;text:"Mini player";font.pixelSize:11*sourcePanel.u}
  GlassToggle{u:sourcePanel.u;checked:root.miniPlayerEnabled;onToggled:root.setMiniPlayer(checked)}
