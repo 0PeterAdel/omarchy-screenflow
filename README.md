@@ -13,24 +13,26 @@ ScreenFlow is a native Omarchy music overlay with animated 3D album cards, float
 
 [![ScreenFlow animated demo — click for HD video](docs/demo/screenflow.gif)](docs/demo/screenflow.mp4)
 
-[Watch the HD MP4 preview](docs/demo/screenflow.mp4) · [HD animated WebP](docs/demo/screenflow.webp) · Live YouTube Music playback, real cover art, provider selection, suggested tracks and Appearance settings in the development version. The preview includes features that are not yet in the marketplace candidate. Third-party album artwork and wallpaper belong to their respective rights holders.
+[Watch the live MP4 preview](docs/demo/screenflow.mp4) · [HD animated WebP](docs/demo/screenflow.webp) · Live ScreenFlow on Omarchy with YouTube Music playback, real album covers, music providers, suggested-track scrolling and Appearance controls. Recorded on an empty workspace; audio and system bar omitted. Third-party album art and wallpaper belong to their respective rights holders.
 
-**Want this on your desktop?** [Install ScreenFlow](#quick-start--one-command-install) with one command. No additional setup is required for standard MPRIS controls.
+**Want this on your desktop?** [Install ScreenFlow](#quick-start--one-command-install) with one command.
 
 ## Screenshots
 
 | Classic layout | Sunset cover flow |
 | :---: | :---: |
 | [![Classic music rail](docs/screenshots/classic-layout.webp)](docs/screenshots/classic-layout.webp) | [![Sunset desktop](docs/screenshots/sunset-coverflow.webp)](docs/screenshots/sunset-coverflow.webp) |
-| **Compact layout** | **Overlay above active applications** |
-| [![Compact widgets](docs/screenshots/compact-layout.webp)](docs/screenshots/compact-layout.webp) | [![ScreenFlow above terminals](docs/screenshots/desktop-overlay.webp)](docs/screenshots/desktop-overlay.webp) |
+| **Flat cards · desktop wallpaper** | **Overlay above active applications** |
+| [![Flat cards over desktop wallpaper](docs/screenshots/compact-layout.webp)](docs/screenshots/compact-layout.webp) | [![ScreenFlow above terminals](docs/screenshots/desktop-overlay.webp)](docs/screenshots/desktop-overlay.webp) |
+| **Immersive mode · 3D CoverFlow** | **Immersive mode · flat cards** |
+| [![Immersive mode with 3D CoverFlow](docs/screenshots/immersive-mode.webp)](docs/screenshots/immersive-mode.webp) | [![Full desktop with flat album cards](docs/screenshots/flat-coverflow-desktop.webp)](docs/screenshots/flat-coverflow-desktop.webp) |
 
 *Screenshots show ScreenFlow in use. Wallpapers and album artwork belong to their respective rights holders and are not bundled with the plugin runtime.*
 <!-- screenflow-gallery:end -->
 
 ## Status
 
-Experimental 0.1.0 plugin. Uses the official overlay manifest and the existing Omarchy shell process; no second Quickshell instance is required. Tested on the developer's Omarchy installation; other versions and fresh installs need validation. See the [compatibility matrix](docs/compatibility.md) for verified configurations and limitations.
+Experimental 0.1.0 plugin. Uses the official overlay manifest and the existing Omarchy shell process; no second Quickshell instance is required. Tested on the developer's Omarchy installation; other versions and fresh installs need validation. See the [compatibility matrix](docs/compatibility.md).
 
 ## Quick start — one-command install
 
@@ -83,10 +85,22 @@ Remove the optional user keybind or browser bridge registration if you added the
 
 ## Features
 
+- **3D CoverFlow** is enabled by default. Turn it off in Appearance for three flat, evenly spaced album cards without perspective or overlap. Both modes retain card navigation and playback synchronization.
+
+- Optional Immersive Mode in Appearance: softly blurred current album artwork, animated transitions and a color-adaptive spotlight. It only runs while the full overlay is open and does not change your wallpaper. Toggle from Appearance or press `Ctrl+I` with the overlay open. Disabled by default; requires QtQuick.Effects.
+
+![Immersive Mode on Omarchy](docs/screenshots/immersive-mode.webp)
+
+
+- Optional compact Mini Player in Appearance settings: shows current artwork, title, progress and transport controls while the full overlay is closed. Disabled by default.
+
+![Mini Player on Omarchy](docs/screenshots/mini-player.webp)
+
+
 - Automatic MPRIS player discovery; play/pause, next, previous, seek and volume where supported.
 - Perspective music rail, animated cover flow, album art cache and adaptive accents.
 - Ctrl+E: edit widget positions and scale. Esc: dismiss. See KEYBOARD.md.
-- Optional edge lighting, disabled by default. Samples the default speaker monitor locally, not the microphone; no audio is saved.
+- Optional audio-reactive edge lighting, disabled by default. Open Music sources → Appearance settings to toggle it, adjust strength, and cycle between screen edges, sidebar, cover flow, player, or all widgets. The setting is saved. Samples the default speaker monitor locally, not the microphone; no audio is saved. Screen edges mode uses a separate click-through desktop layer and continues while the music overlay is closed. Widget-only lighting stops when the overlay closes. All monitoring stops when playback pauses or lighting is disabled. Choose a screen lighting Style: Beat Orbit launches localized perimeter waves on detected bass onsets; Spectrum Bars shows 12 mirrored spectral probes; Spectral Aurora blends overlapping frequency-driven color gradients; Corner Bloom expands from the corners on bass hits. Styles and strength persist. No style relies on randomly generated motion. Wave speed adapts to recent onset intervals; this is not a full beat-grid or BPM estimator. Visibility over fullscreen applications depends on the compositor.
 - Optional Sonora CLI integration for search, queue, lyrics and providers. Native MPRIS controls do not require Sonora.
 
 ## Optional Sonora
@@ -114,6 +128,16 @@ hl.layer_rule({ match = { namespace = "^screenflow-glass$" }, blur = true, ignor
 ## Privacy and limitations
 
 No telemetry. Artwork requests go to the artwork host and are cached locally. Provider support varies by MPRIS capabilities and upstream Sonora authentication. No claim of full Spotify/Apple Music library access or true optical refraction. No third-party artwork, wallpaper, or proprietary source is bundled with the plugin runtime. Documentation screenshots depict third-party artwork and wallpapers.
+
+### Audio lighting design references
+
+ScreenFlow's lightweight original implementation is informed by [Vibe](https://github.com/TattvaOrg/vibe) (GPL-3.0; adaptive bass onset detection and perimeter lighting), [CAVA](https://github.com/karlstav/cava) (MIT; audio smoothing), and [LedFx](https://github.com/LedFx/LedFx) (GPL-3.0; Bands, Wavelength and Energy effects). No upstream source files or external visualizer engines are bundled.
+
+### Favorites and provider library
+
+The compact heart in the playback bar reflects Sonora's current favorite state. Clicking it uses Sonora's documented `like on/off` command and checks the track identity and resulting state. The feature is unavailable for generic external MPRIS players. Sonora's current-track CLI is not an atomic ID-addressed favorite endpoint; a track change during a command may prevent confirmation.
+
+Selecting Sonora or a connected music service opens the library browser. Use Suggested, Playlists and Recent to browse existing suggested queue entries, saved playlists, and recent queue history without typing a search. The current playlist is prioritized if it appears in the saved library. The queue button toggles between this browser and the playing queue. Playlist playback links currently support YouTube Music and Spotify; unsupported or local IDs are omitted rather than guessed. This uses only Sonora's public CLI and does not fetch a provider's full personalized Home feed or maintain a separate listening history.
 
 ## Join the community
 
