@@ -23,6 +23,8 @@ Item {
  property alias edgeScope:layoutPrefs.edgeScope
  property alias edgeStyle:layoutPrefs.edgeStyle
  property alias miniPlayerEnabled:layoutPrefs.miniPlayerEnabled
+ property alias immersiveEnabled:layoutPrefs.immersiveEnabled
+ function setImmersive(enabled){immersiveEnabled=enabled;layoutPrefs.setValue("immersiveEnabled",enabled);layoutPrefs.sync()}
  readonly property bool miniVisible:miniPlayerEnabled&&!shown&&!!player&&!!player.trackTitle
  function setMiniPlayer(enabled){miniPlayerEnabled=enabled;layoutPrefs.setValue("miniPlayerEnabled",enabled);layoutPrefs.sync()}
  property var spectrumBands:Array(12).fill(0)
@@ -34,7 +36,7 @@ Item {
  property bool railPerspective:true
  property bool sourceSettings:false
  property bool editLayout:false
- Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen";property string edgeStyle:"orbit";property bool miniPlayerEnabled:false}
+ Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen";property string edgeStyle:"orbit";property bool miniPlayerEnabled:false;property bool immersiveEnabled:false}
  function decodeLayout(raw){try{let a=JSON.parse(raw);return a&&typeof a==="object"&&!Array.isArray(a)?a:({})}catch(e){return ({})}}
  property var layoutDraft:decodeLayout(layoutPrefs.layoutJson)
  function widgetConfig(name){let a=layoutDraft[name]||{};return {dx:isFinite(a.dx)?Number(a.dx):0,dy:isFinite(a.dy)?Number(a.dy):0,s:isFinite(a.s)?Math.max(.65,Math.min(1.35,Number(a.s))):1}}
@@ -290,6 +292,8 @@ Item {
  function resultCount():int {return root.hits.length}
  function focusStatus():string {return JSON.stringify({follow:root.followQueue,key:root.playbackFocusKey,pending:root.playbackFocusPending,index:root.selected,currentIndex:root.tracks.findIndex(t=>root.isCurrent(t)),title:root.player?root.player.trackTitle:"",artist:root.player?root.player.trackArtist:""})}
  function setMiniPlayer(enabled:bool):void {root.setMiniPlayer(enabled)}
+ function setImmersive(enabled:bool):void {root.setImmersive(enabled)}
+ function immersiveStatus():string {return JSON.stringify({enabled:root.immersiveEnabled,active:immersiveLoader.active,loaded:immersiveLoader.status===Loader.Ready,artReady:immersiveLoader.item?immersiveLoader.item.artReady:false})}
  function miniPlayerStatus():string {return JSON.stringify({enabled:root.miniPlayerEnabled,visible:miniPanel.visible,title:root.player?root.player.trackTitle:"",width:miniPanel.width,height:miniPanel.height})}
  function selectedTitle():string {return root.tracks[root.selected]?root.tracks[root.selected].title:""}
  function hide():void {if(root.editLayout)root.finishEdit(true);root.shown=false}
@@ -523,10 +527,15 @@ Item {
  MouseArea{anchors.fill:parent;onClicked:{if(root.sourceMenu||root.volumeOn){root.sourceMenu=false;root.volumeOn=false}else if(!root.editLayout)root.shown=false}}
  FocusScope{
  id:stage;anchors.fill:parent;focus:true
+ Loader{id:immersiveLoader;anchors.fill:parent;z:-1;active:root.shown&&root.immersiveEnabled;source:Qt.resolvedUrl("ImmersiveBackdrop.qml")}
+ Binding{target:immersiveLoader.item;property:"artUrl";value:root.palettePrimary;when:immersiveLoader.status===Loader.Ready}
+ Binding{target:immersiveLoader.item;property:"fallbackUrl";value:root.paletteFallback;when:immersiveLoader.status===Loader.Ready}
+ Binding{target:immersiveLoader.item;property:"accent";value:root.edgeColor;when:immersiveLoader.status===Loader.Ready}
  Keys.priority:Keys.AfterItem
  Keys.onPressed:event=>root.handleKey(event)
  Item{id:keyTarget;focus:true;width:0;height:0}
  Shortcut{sequence:"Esc";enabled:root.shown;autoRepeat:false;onActivated:root.dismiss()}
+ Shortcut{sequence:"Ctrl+I";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.setImmersive(!root.immersiveEnabled)}
  Shortcut{sequence:"Ctrl+E";enabled:root.shown;autoRepeat:false;onActivated:if(root.editLayout)root.finishEdit(true);else root.startEdit()}
  Shortcut{sequence:"Ctrl+F";enabled:root.shown&&!root.editLayout;autoRepeat:false;onActivated:{if(root.engineReady&&!root.webActive){query.forceActiveFocus();query.selectAll()}}}
  Shortcut{sequence:"Ctrl+Right";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.nextTrack()}
@@ -824,6 +833,11 @@ Item {
  Ink{Layout.fillWidth:true;text:"Mini player";font.pixelSize:11*sourcePanel.u}
  GlassToggle{u:sourcePanel.u;checked:root.miniPlayerEnabled;onToggled:root.setMiniPlayer(checked)}
  }
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Immersive backdrop";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:root.immersiveEnabled;onToggled:root.setImmersive(checked)}
+ }
+ Ink{Layout.fillWidth:true;visible:root.immersiveEnabled;text:"Album-inspired background · Ctrl+I";font.pixelSize:9*sourcePanel.u;color:"#a3b0bf"}
  RowLayout{Layout.fillWidth:true;spacing:4*sourcePanel.u
  Ink{text:"Accent";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
  Repeater{model:[{m:"album",t:"Auto",c:root.albumAccent},{m:"blue",t:"Blue",c:"#65a8ff"},{m:"warm",t:"Warm",c:"#ffae69"}]
