@@ -75,6 +75,11 @@ Remove the optional user keybind or browser bridge registration if you added the
 
 ## Features
 
+- Optional compact Mini Player in Appearance settings: shows current artwork, title, progress and transport controls while the full overlay is closed. Disabled by default.
+
+![Mini Player on Omarchy](docs/screenshots/mini-player.webp)
+
+
 - Automatic MPRIS player discovery; play/pause, next, previous, seek and volume where supported.
 - Perspective music rail, animated cover flow, album art cache and adaptive accents.
 - Ctrl+E: edit widget positions and scale. Esc: dismiss. See KEYBOARD.md.

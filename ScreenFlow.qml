@@ -22,6 +22,9 @@ Item {
  property alias edgeStrength:layoutPrefs.edgeStrength
  property alias edgeScope:layoutPrefs.edgeScope
  property alias edgeStyle:layoutPrefs.edgeStyle
+ property alias miniPlayerEnabled:layoutPrefs.miniPlayerEnabled
+ readonly property bool miniVisible:miniPlayerEnabled&&!shown&&!!player&&!!player.trackTitle
+ function setMiniPlayer(enabled){miniPlayerEnabled=enabled;layoutPrefs.setValue("miniPlayerEnabled",enabled);layoutPrefs.sync()}
  property var spectrumBands:Array(12).fill(0)
  readonly property var lightingStyles:["orbit","spectrum","aurora","corners"]
  function setEdgeStyle(style){if(lightingStyles.includes(style)){edgeStyle=style;layoutPrefs.setValue("edgeStyle",style);layoutPrefs.sync()}}
@@ -31,7 +34,7 @@ Item {
  property bool railPerspective:true
  property bool sourceSettings:false
  property bool editLayout:false
- Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen";property string edgeStyle:"orbit"}
+ Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen";property string edgeStyle:"orbit";property bool miniPlayerEnabled:false}
  function decodeLayout(raw){try{let a=JSON.parse(raw);return a&&typeof a==="object"&&!Array.isArray(a)?a:({})}catch(e){return ({})}}
  property var layoutDraft:decodeLayout(layoutPrefs.layoutJson)
  function widgetConfig(name){let a=layoutDraft[name]||{};return {dx:isFinite(a.dx)?Number(a.dx):0,dy:isFinite(a.dy)?Number(a.dy):0,s:isFinite(a.s)?Math.max(.65,Math.min(1.35,Number(a.s))):1}}
@@ -70,14 +73,14 @@ Item {
  property string paletteRequested:""
  property string paletteDone:""
  function refreshPalette(){
-   if((!shown&&!desktopLightWanted)||accentMode!=="album"||paletteProbe.running||paletteKey===paletteDone)return
+   if((!shown&&!desktopLightWanted&&!miniVisible)||accentMode!=="album"||paletteProbe.running||paletteKey===paletteDone)return
    paletteRequested=paletteKey
    paletteProbe.command=["/usr/bin/python3",decodeURIComponent(Qt.resolvedUrl("album_palette.py").toString().replace(/^file:\/\//,"")),palettePrimary,paletteFallback]
    paletteProbe.running=true
  }
  onPaletteKeyChanged:Qt.callLater(refreshPalette)
  onAccentModeChanged:Qt.callLater(refreshPalette)
- Timer{interval:1800;repeat:true;running:(root.shown||root.desktopLightWanted)&&root.accentMode==="album";triggeredOnStart:true;onTriggered:root.refreshPalette()}
+ Timer{interval:1800;repeat:true;running:(root.shown||root.desktopLightWanted||root.miniVisible)&&root.accentMode==="album";triggeredOnStart:true;onTriggered:root.refreshPalette()}
  Process{
  id:paletteProbe
  stdout:StdioCollector{id:paletteOut}
@@ -286,6 +289,8 @@ Item {
  function search(text:string):void {root.run(["search","--type","song","--limit","15","--",text])}
  function resultCount():int {return root.hits.length}
  function focusStatus():string {return JSON.stringify({follow:root.followQueue,key:root.playbackFocusKey,pending:root.playbackFocusPending,index:root.selected,currentIndex:root.tracks.findIndex(t=>root.isCurrent(t)),title:root.player?root.player.trackTitle:"",artist:root.player?root.player.trackArtist:""})}
+ function setMiniPlayer(enabled:bool):void {root.setMiniPlayer(enabled)}
+ function miniPlayerStatus():string {return JSON.stringify({enabled:root.miniPlayerEnabled,visible:miniPanel.visible,title:root.player?root.player.trackTitle:"",width:miniPanel.width,height:miniPanel.height})}
  function selectedTitle():string {return root.tracks[root.selected]?root.tracks[root.selected].title:""}
  function hide():void {if(root.editLayout)root.finishEdit(true);root.shown=false}
  function providerMenu():void {root.sourceMenu=!root.sourceMenu}
@@ -335,7 +340,7 @@ Item {
  }
  }
  Process {id:lp;command:[root.engine,"--json","lyrics"];stdout:StdioCollector{id:lo} onExited:(code,status)=>{try{root.lyric=code===0?JSON.parse(lo.text):({})}catch(e){root.lyric=({})}}}
- Timer {interval:1000;repeat:true;running:root.shown;onTriggered:{root.clock=Qt.formatDateTime(new Date(),"hh:mm");if(root.player){root.player.positionChanged();if(root.engineReady&&!root.webActive&&root.lyricsOn&&root.player.trackTitle&&!lp.running)lp.running=true}}}
+ Timer {interval:1000;repeat:true;running:root.shown||root.miniVisible;onTriggered:{root.clock=Qt.formatDateTime(new Date(),"hh:mm");if(root.player){root.player.positionChanged();if(root.shown&&root.engineReady&&!root.webActive&&root.lyricsOn&&root.player.trackTitle&&!lp.running)lp.running=true}}}
  Component.onCompleted:if(shown||layoutPrefs.autoStartSonora)refreshEngine()
  property bool sourceMenu:false
  property bool lyricsOn:false
@@ -476,6 +481,36 @@ Item {
  sourceComponent:Component{DesktopEdgeFlow{active:desktopLights.visible;level:root.glowLevel;strength:root.edgeStrength;colorTone:root.edgeColor;beatSerial:root.beatSerial;beatPower:root.beatPower;beatInterval:root.beatInterval}}}
  Loader{anchors.fill:parent;active:desktopLights.visible&&root.edgeStyle!=="orbit"
  sourceComponent:Component{DesktopEdgeStyles{active:desktopLights.visible;mode:root.edgeStyle;strength:root.edgeStrength;tone:root.edgeColor;bands:root.spectrumBands;bass:root.bassLevel;rms:root.audioLevel;beatSerial:root.beatSerial;beatPower:root.beatPower}}}
+ }
+ PanelWindow{
+ id:miniPanel
+ visible:root.miniVisible
+ anchors{top:true;right:true}
+ margins{top:48;right:18}
+ implicitWidth:366;implicitHeight:78
+ exclusionMode:ExclusionMode.Ignore
+ WlrLayershell.layer:WlrLayer.Top
+ WlrLayershell.namespace:"screenflow-mini"
+ WlrLayershell.keyboardFocus:WlrKeyboardFocus.None
+ color:"transparent"
+ Glass{id:miniGlass;anchors.fill:parent;radius:18;color:"#f0252932"
+ Rectangle{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.margins:12;height:1;color:"#4dffffff"}
+ RowLayout{anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top;anchors.leftMargin:10;anchors.rightMargin:8;anchors.topMargin:10;height:48;spacing:3
+ AlbumArt{Layout.preferredWidth:46;Layout.preferredHeight:46;radius:9;url:root.player?root.player.trackArtUrl:""}
+ ColumnLayout{Layout.fillWidth:true;Layout.minimumWidth:0;spacing:3
+ Ink{Layout.fillWidth:true;text:root.player?root.player.trackTitle:"";font.pixelSize:12;font.weight:Font.DemiBold}
+ Ink{Layout.fillWidth:true;text:root.player?root.player.trackArtist:"";font.pixelSize:10;color:"#bcc8d2"}
+ }
+ Tool{Layout.preferredWidth:25;Layout.preferredHeight:30;glyph:"prev";enabled:!!root.player&&root.player.canGoPrevious;onClicked:root.previousTrack()}
+ Tool{Layout.preferredWidth:30;Layout.preferredHeight:30;glyph:root.player&&root.player.isPlaying?"pause":"play";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.playPause()}
+ Tool{Layout.preferredWidth:25;Layout.preferredHeight:30;glyph:"next";enabled:!!root.player&&root.player.canGoNext;onClicked:root.nextTrack()}
+ Tool{Layout.preferredWidth:24;text:"↗";hint:"Open ScreenFlow";onClicked:root.open("{}")}
+ Tool{Layout.preferredWidth:22;text:"×";hint:"Disable mini player";onClicked:root.setMiniPlayer(false)}
+ }
+ Rectangle{anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom;anchors.leftMargin:12;anchors.rightMargin:12;anchors.bottomMargin:9;height:3;radius:2;color:"#37ffffff"
+ Rectangle{height:parent.height;radius:2;color:root.edgeColor;width:parent.width*(root.player&&root.player.length>0?Math.max(0,Math.min(1,root.player.position/root.player.length)):0);Behavior on width{NumberAnimation{duration:200}}}
+ }
+ }
  }
  PanelWindow{
  visible:root.shown
@@ -785,6 +820,10 @@ Item {
  Ink{visible:root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:9*sourcePanel.u;color:root.audioFailed?"#ffad95":"#a3b0bf";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?"Live speaker audio":"Waiting for playback"}
  Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#33434e5e"}
  Ink{Layout.fillWidth:true;text:"WIDGETS & PLAYER";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:2*sourcePanel.u}
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Mini player";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:root.miniPlayerEnabled;onToggled:root.setMiniPlayer(checked)}
+ }
  RowLayout{Layout.fillWidth:true;spacing:4*sourcePanel.u
  Ink{text:"Accent";font.pixelSize:11*sourcePanel.u;Layout.preferredWidth:47*sourcePanel.u}
  Repeater{model:[{m:"album",t:"Auto",c:root.albumAccent},{m:"blue",t:"Blue",c:"#65a8ff"},{m:"warm",t:"Warm",c:"#ffae69"}]
