@@ -285,6 +285,7 @@ Item {
  function state():bool {return root.shown}
  function search(text:string):void {root.run(["search","--type","song","--limit","15","--",text])}
  function resultCount():int {return root.hits.length}
+ function focusStatus():string {return JSON.stringify({follow:root.followQueue,key:root.playbackFocusKey,pending:root.playbackFocusPending,index:root.selected,currentIndex:root.tracks.findIndex(t=>root.isCurrent(t)),title:root.player?root.player.trackTitle:"",artist:root.player?root.player.trackArtist:""})}
  function selectedTitle():string {return root.tracks[root.selected]?root.tracks[root.selected].title:""}
  function hide():void {if(root.editLayout)root.finishEdit(true);root.shown=false}
  function providerMenu():void {root.sourceMenu=!root.sourceMenu}
@@ -384,7 +385,7 @@ Item {
    if(snapshot===queueSnapshot)return
    const selectedKey=trackKey(tracks[selected])
    queueSnapshot=snapshot;queueData=incoming
-   if(selectedKey){const index=tracks.findIndex(t=>trackKey(t)===selectedKey);if(index>=0)selected=index}
+   if(selectedKey){const index=tracks.findIndex(t=>trackKey(t)===selectedKey);if(index>=0)selected=index;else if(followQueue)requestPlaybackFocus()}
  }
  function isCurrent(t){return !!(player&&t&&t.kind!=="playlist"&&player.trackTitle&&t.title===player.trackTitle&&(!artist(t)||!player.trackArtist||artist(t)===player.trackArtist))}
  function gestureSteps(delta,threshold){if(!isFinite(delta)||!isFinite(threshold)||threshold<=0)return 0;return Math.max(-4,Math.min(4,Math.round(-delta/threshold)))}
@@ -406,7 +407,17 @@ Item {
  Process {id:qp;command:[root.engine,"--json","queue"];stdout:StdioCollector{id:qo} onExited:(code,status)=>{if(code===0)try{root.updateQueue(qo.text)}catch(e){}}}
  Timer{interval:1600;running:root.shown&&root.engineReady&&!root.webActive;repeat:true;triggeredOnStart:true;onTriggered:if(!qp.running)qp.running=true}
  onHitsChanged:selected=0
- onTracksChanged:Qt.callLater(()=>{if(root.selected>=root.tracks.length)root.selected=0})
+ // Follow actual playback on track changes or reopening; preserve manual browsing between events.
+ readonly property bool followQueue:webActive||(!homeMode&&!(searchMode&&hits.length))
+ readonly property string playbackFocusKey:player&&player.trackTitle?JSON.stringify([player.dbusName,String((player.metadata||{})["mpris:trackid"]||""),player.trackTitle,player.trackArtist]):""
+ property bool playbackFocusPending:true
+ function requestPlaybackFocus(){playbackFocusPending=true;Qt.callLater(root.syncPlaybackFocus)}
+ // Keep the focus request pending until the asynchronously refreshed queue contains the current track.
+ function syncPlaybackFocus(){if(!followQueue||!playbackFocusPending||!playbackFocusKey)return;const i=tracks.findIndex(t=>isCurrent(t));if(i<0)return;selected=i;playbackFocusPending=false}
+ onPlaybackFocusKeyChanged:requestPlaybackFocus()
+ onFollowQueueChanged:if(followQueue)requestPlaybackFocus()
+ onShownChanged:if(shown)requestPlaybackFocus()
+ onTracksChanged:Qt.callLater(()=>{if(root.selected>=root.tracks.length)root.selected=0;root.syncPlaybackFocus()})
  component Ink:Text{textFormat:Text.PlainText;color:"#f4efed";font.family:"sans-serif";elide:Text.ElideRight}
  component Glass:Rectangle{id:glass;radius:18;color:"#a3222022";border.width:1;border.color:"#3bffffff";gradient:Gradient{GradientStop{position:0;color:Qt.lighter(glass.color,1.38)} GradientStop{position:.45;color:glass.color} GradientStop{position:1;color:Qt.darker(glass.color,1.12)}}}
  component BrandMark:Item{
