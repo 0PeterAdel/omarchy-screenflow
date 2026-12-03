@@ -75,6 +75,8 @@ Remove the optional user keybind or browser bridge registration if you added the
 
 ## Features
 
+- **3D CoverFlow** is enabled by default. Turn it off in Appearance for three flat, evenly spaced album cards without perspective or overlap. Both modes retain card navigation and playback synchronization.
+
 - Optional Immersive Mode in Appearance: softly blurred current album artwork, animated transitions and a color-adaptive spotlight. It only runs while the full overlay is open and does not change your wallpaper. Toggle from Appearance or press `Ctrl+I` with the overlay open. Disabled by default; requires QtQuick.Effects.
 
 ![Immersive Mode on Omarchy](docs/screenshots/immersive-mode.webp)
