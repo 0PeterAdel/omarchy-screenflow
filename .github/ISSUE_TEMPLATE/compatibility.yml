@@ -1,0 +1,35 @@
+name: Compatibility report
+description: Share what works or fails with your Linux music setup.
+title: "[Compatibility]: "
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: Omarchy / shell version
+      description: Include the version and desktop environment.
+    validations:
+      required: true
+  - type: input
+    id: player
+    attributes:
+      label: Music player and version
+      placeholder: Sonora, Spotify, Firefox, VLC...
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Overall result
+      options:
+        - Works
+        - Partially works
+        - Does not work
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Test results
+      description: Describe artwork, metadata, controls, queue and CoverFlow behavior. Add screenshots if helpful; redact private data.
+    validations:
+      required: true
