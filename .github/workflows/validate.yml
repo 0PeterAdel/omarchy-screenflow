@@ -1,0 +1,49 @@
+name: Validate ScreenFlow
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: CoverFlow regression tests
+        run: node --test tests/*.test.cjs
+      - name: Validate plugin manifest and Python helpers
+        run: |
+          python3 - <<'PY'
+          import json
+          import pathlib
+          import ast
+          root = pathlib.Path('.')
+          manifest = json.loads((root / 'manifest.json').read_text())
+          assert manifest['id'] == 'io.github.0peteradel.screenflow'
+          assert 'overlay' in manifest['kinds']
+          for entry in manifest['entryPoints'].values():
+              assert (root / entry).is_file(), entry
+          for p in root.rglob('*.py'):
+              ast.parse(p.read_text(), filename=str(p))
+          print('Manifest entry points and Python syntax OK')
+          PY
+      - name: Check bundled demo and screenshot paths
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          text = pathlib.Path('README.md').read_text()
+          paths = set(re.findall(r'\]\((docs/[^)]+)\)', text))
+          for path in sorted(paths):
+              assert pathlib.Path(path).is_file(), f'Missing: {path}'
+          print(f'{len(paths)} local documentation assets verified')
+          PY

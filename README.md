@@ -1,6 +1,12 @@
 # ScreenFlow for Omarchy
 
-Turn your desktop into a cinematic music experience: floating frosted-glass widgets, animated album art, adaptive colors, and automatic media control. Built natively for the Omarchy shell with QML, Quickshell and MPRIS. Independent project; not affiliated with Omarchy, ScreenPlayer or music providers.
+**Turn your Linux desktop into a cinematic music experience.**
+
+ScreenFlow is a native Omarchy music overlay with animated 3D album cards, floating frosted-glass widgets, adaptive colors and automatic media controls. Built with QML, Quickshell and MPRIS. Use your existing music player, or add Sonora for integrated browsing.
+
+[![Validate ScreenFlow](https://github.com/0PeterAdel/omarchy-screenflow/actions/workflows/validate.yml/badge.svg)](https://github.com/0PeterAdel/omarchy-screenflow/actions/workflows/validate.yml) [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+
+[Install](#quick-start--one-command-install) · [Screenshots](#screenshots) · [Compatibility](docs/compatibility.md) · [Contribute](CONTRIBUTING.md)
 
 <!-- screenflow-gallery:start -->
 ## ScreenFlow in motion
@@ -8,6 +14,8 @@ Turn your desktop into a cinematic music experience: floating frosted-glass widg
 [![ScreenFlow animated demo — click for HD video](docs/demo/screenflow.gif)](docs/demo/screenflow.mp4)
 
 [Watch the HD MP4 preview](docs/demo/screenflow.mp4) · [HD animated WebP](docs/demo/screenflow.webp) · Live YouTube Music playback, real cover art, provider selection, suggested tracks and Appearance settings in the development version. The preview includes features that are not yet in the marketplace candidate. Third-party album artwork and wallpaper belong to their respective rights holders.
+
+**Want this on your desktop?** [Install ScreenFlow](#quick-start--one-command-install) with one command. No additional setup is required for standard MPRIS controls.
 
 ## Screenshots
 
@@ -22,7 +30,7 @@ Turn your desktop into a cinematic music experience: floating frosted-glass widg
 
 ## Status
 
-Experimental 0.1.0 plugin. Uses the official overlay manifest and the existing Omarchy shell process; no second Quickshell instance is required. Tested on the developer's Omarchy installation; other versions and fresh installs need validation.
+Experimental 0.1.0 plugin. Uses the official overlay manifest and the existing Omarchy shell process; no second Quickshell instance is required. Tested on the developer's Omarchy installation; other versions and fresh installs need validation. See the [compatibility matrix](docs/compatibility.md) for verified configurations and limitations.
 
 ## Quick start — one-command install
 
@@ -106,3 +114,13 @@ hl.layer_rule({ match = { namespace = "^screenflow-glass$" }, blur = true, ignor
 ## Privacy and limitations
 
 No telemetry. Artwork requests go to the artwork host and are cached locally. Provider support varies by MPRIS capabilities and upstream Sonora authentication. No claim of full Spotify/Apple Music library access or true optical refraction. No third-party artwork, wallpaper, or proprietary source is bundled with the plugin runtime. Documentation screenshots depict third-party artwork and wallpapers.
+
+## Join the community
+
+- [Share your desktop setup or compatibility results](https://github.com/0PeterAdel/omarchy-screenflow/issues/new?template=compatibility.yml).
+- [Report a bug](https://github.com/0PeterAdel/omarchy-screenflow/issues/new?template=bug.yml) or browse [open issues](https://github.com/0PeterAdel/omarchy-screenflow/issues).
+- [Contribute a fix](CONTRIBUTING.md) and help make ScreenFlow better for more music players.
+
+If ScreenFlow makes your desktop feel more like yours, a star helps other Linux users discover the project.
+
+*Independent project; not affiliated with Omarchy, ScreenPlayer or music providers.*
