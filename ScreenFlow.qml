@@ -23,6 +23,10 @@ Item {
  property alias edgeScope:layoutPrefs.edgeScope
  property alias edgeStyle:layoutPrefs.edgeStyle
  property alias miniPlayerEnabled:layoutPrefs.miniPlayerEnabled
+ property alias immersiveEnabled:layoutPrefs.immersiveEnabled
+ property alias coverFlowEnabled:layoutPrefs.coverFlowEnabled
+ function setCoverFlow(enabled){coverFlowEnabled=enabled;layoutPrefs.setValue("coverFlowEnabled",enabled);layoutPrefs.sync()}
+ function setImmersive(enabled){immersiveEnabled=enabled;layoutPrefs.setValue("immersiveEnabled",enabled);layoutPrefs.sync()}
  readonly property bool miniVisible:miniPlayerEnabled&&!shown&&!!player&&!!player.trackTitle
  function setMiniPlayer(enabled){miniPlayerEnabled=enabled;layoutPrefs.setValue("miniPlayerEnabled",enabled);layoutPrefs.sync()}
  property var spectrumBands:Array(12).fill(0)
@@ -34,7 +38,7 @@ Item {
  property bool railPerspective:true
  property bool sourceSettings:false
  property bool editLayout:false
- Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen";property string edgeStyle:"orbit";property bool miniPlayerEnabled:false}
+ Settings{id:layoutPrefs;location:"file://" + Quickshell.env("HOME") + "/.config/screenflow-plugin-layout.ini";category:"Widgets";property string layoutJson:"{}";property bool autoStartSonora:false;property bool edgeEnabled:false;property real edgeStrength:.75;property string edgeScope:"screen";property string edgeStyle:"orbit";property bool miniPlayerEnabled:false;property bool immersiveEnabled:false;property bool coverFlowEnabled:true}
  function decodeLayout(raw){try{let a=JSON.parse(raw);return a&&typeof a==="object"&&!Array.isArray(a)?a:({})}catch(e){return ({})}}
  property var layoutDraft:decodeLayout(layoutPrefs.layoutJson)
  function widgetConfig(name){let a=layoutDraft[name]||{};return {dx:isFinite(a.dx)?Number(a.dx):0,dy:isFinite(a.dy)?Number(a.dy):0,s:isFinite(a.s)?Math.max(.65,Math.min(1.35,Number(a.s))):1}}
@@ -290,6 +294,10 @@ Item {
  function resultCount():int {return root.hits.length}
  function focusStatus():string {return JSON.stringify({follow:root.followQueue,key:root.playbackFocusKey,pending:root.playbackFocusPending,index:root.selected,currentIndex:root.tracks.findIndex(t=>root.isCurrent(t)),title:root.player?root.player.trackTitle:"",artist:root.player?root.player.trackArtist:""})}
  function setMiniPlayer(enabled:bool):void {root.setMiniPlayer(enabled)}
+ function setCoverFlow(enabled:bool):void {root.setCoverFlow(enabled)}
+ function coverFlowStatus():string {return JSON.stringify({enabled:root.coverFlowEnabled,visible:root.shown,selected:root.selected,cards:stage.coverStats()})}
+ function setImmersive(enabled:bool):void {root.setImmersive(enabled)}
+ function immersiveStatus():string {return JSON.stringify({enabled:root.immersiveEnabled,active:immersiveLoader.active,ready:!!immersiveLoader.item&&immersiveLoader.item.artworkReady,artworkMatches:!!immersiveLoader.item&&immersiveLoader.item.displayedArtwork===(root.palettePrimary||root.paletteFallback)})}
  function miniPlayerStatus():string {return JSON.stringify({enabled:root.miniPlayerEnabled,visible:miniPanel.visible,title:root.player?root.player.trackTitle:"",width:miniPanel.width,height:miniPanel.height})}
  function selectedTitle():string {return root.tracks[root.selected]?root.tracks[root.selected].title:""}
  function hide():void {if(root.editLayout)root.finishEdit(true);root.shown=false}
@@ -526,7 +534,9 @@ Item {
  Keys.priority:Keys.AfterItem
  Keys.onPressed:event=>root.handleKey(event)
  Item{id:keyTarget;focus:true;width:0;height:0}
+ Loader{id:immersiveLoader;anchors.fill:parent;z:-1;active:root.shown&&root.immersiveEnabled;sourceComponent:Component{ImmersiveBackdrop{artwork:root.palettePrimary||root.paletteFallback;accent:root.albumAccent;pulse:root.glowActive?root.glowLevel:0}}}
  Shortcut{sequence:"Esc";enabled:root.shown;autoRepeat:false;onActivated:root.dismiss()}
+ Shortcut{sequence:"Ctrl+I";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.setImmersive(!root.immersiveEnabled)}
  Shortcut{sequence:"Ctrl+E";enabled:root.shown;autoRepeat:false;onActivated:if(root.editLayout)root.finishEdit(true);else root.startEdit()}
  Shortcut{sequence:"Ctrl+F";enabled:root.shown&&!root.editLayout;autoRepeat:false;onActivated:{if(root.engineReady&&!root.webActive){query.forceActiveFocus();query.selectAll()}}}
  Shortcut{sequence:"Ctrl+Right";enabled:root.shown&&!root.editLayout&&!query.activeFocus;autoRepeat:false;onActivated:root.nextTrack()}
@@ -546,7 +556,7 @@ Item {
  function resizeWidget(n,k){let a=root.widgetConfig(n);root.setWidget(n,a.dx,a.dy,k)}
  function layoutGeometry(){let r={};for(let n of ["clock","rail","flow","bars"]){let w=itemFor(n);r[n]={x:w.x,y:w.y,width:w.width*w.scale,height:w.height*w.scale,scale:w.scale}}return r}
 
- function coverStats(){let total=0,ready=0;for(let i=0;i<coverRepeater.count;i++){let c=coverRepeater.itemAt(i);if(c&&Math.abs(c.delta)<=2){total++;if(c.artworkReady)ready++}}return {visible:total,ready:ready}}
+ function coverStats(){let total=0,ready=0;for(let i=0;i<coverRepeater.count;i++){let c=coverRepeater.itemAt(i);if(c&&Math.abs(c.delta)<=(root.coverFlowEnabled?2:1)){total++;if(c.artworkReady)ready++}}return {visible:total,ready:ready}}
  Item{
  id:side;width:225*stage.u;height:194*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("clock",width,height);x:stage.wx("clock",width,scale);y:stage.wy("clock",height,scale)
  Column{id:clockStack;anchors.centerIn:parent;width:parent.width;spacing:3*stage.u
@@ -616,6 +626,7 @@ Item {
  }
  Item{id:flow;clip:true;width:620*stage.u;height:270*stage.u;transformOrigin:Item.TopLeft;scale:stage.widgetScale("flow",width,height);x:stage.wx("flow",width,scale);y:stage.wy("flow",height,scale)
  EdgeGlow{anchors.fill:parent;cornerRadius:18*stage.u;active:root.lights("flow");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
+ property real cardSpacing:(root.coverFlowEnabled?102:206)*stage.u
  property real dragTravel:0
  property real dragOffset:drag.active?Math.max(-300*stage.u,Math.min(300*stage.u,dragTravel)):0
  DragHandler{
@@ -627,7 +638,7 @@ Item {
    onActiveTranslationChanged:if(active)flow.dragTravel=activeTranslation.x
    onActiveChanged:{
      if(active){flow.dragTravel=activeTranslation.x;keyTarget.forceActiveFocus()}
-     else{const n=root.gestureSteps(flow.dragTravel,102*stage.u);flow.dragTravel=0;if(n)root.step(n)}
+     else{const n=root.gestureSteps(flow.dragTravel,flow.cardSpacing);flow.dragTravel=0;if(n)root.step(n)}
    }
  }
 
@@ -635,16 +646,16 @@ Item {
  delegate:Rectangle{id:card;required property int index
  property int delta:((index-root.selected+root.tracks.length+Math.floor(root.tracks.length/2))%Math.max(1,root.tracks.length))-Math.floor(root.tracks.length/2)
  property int actual:index
- opacity:Math.abs(delta)<=2?(delta===0?1:Math.abs(delta)===1?.96:.86):0
+ opacity:Math.abs(delta)<=2?(root.coverFlowEnabled?(delta===0?1:Math.abs(delta)===1?.96:.86):1):0
  visible:opacity>0
  Behavior on opacity{NumberAnimation{duration:180}}
  property var track:root.tracks[actual]
  property bool artworkReady:cardArt.ready
  width:196*stage.u;height:249*stage.u
- x:flow.width/2-width/2+delta*102*stage.u+flow.dragOffset
- y:flow.height/2-height/2+Math.abs(delta)*8*stage.u;z:10-Math.abs(delta);scale:1-Math.min(2,Math.abs(delta))*.095+(cardHover.hovered&&!drag.active&&delta===0?.025:0)
+ x:flow.width/2-width/2+delta*flow.cardSpacing+flow.dragOffset
+ y:flow.height/2-height/2+(root.coverFlowEnabled?Math.abs(delta)*8*stage.u:0);z:10-Math.abs(delta);scale:(root.coverFlowEnabled?1-Math.min(2,Math.abs(delta))*.095:1)+(cardHover.hovered&&!drag.active&&delta===0?.025:0)
  radius:10*stage.u;color:"#b2443f40";border.width:1.3;border.color:cardHover.hovered?"#edffffff":delta===0?root.accentAlpha(.8):"#65ffffff";gradient:Gradient{GradientStop{position:0;color:"#bd79736f"} GradientStop{position:1;color:card.delta===0?Qt.tint("#e12e292b",root.accentAlpha(.12)):"#c3322c2f"}}
- transform:Rotation{origin.x:card.width/2;origin.y:card.height/2;axis{x:0;y:1;z:0}angle:card.delta===0?0:(card.delta<0?38:-38);Behavior on angle{NumberAnimation{duration:320;easing.type:Easing.OutCubic}}}
+ transform:Rotation{origin.x:card.width/2;origin.y:card.height/2;axis{x:0;y:1;z:0}angle:!root.coverFlowEnabled||card.delta===0?0:(card.delta<0?38:-38);Behavior on angle{NumberAnimation{duration:320;easing.type:Easing.OutCubic}}}
  Behavior on x{enabled:!drag.active;NumberAnimation{duration:320;easing.type:Easing.OutCubic}}
  Behavior on y{NumberAnimation{duration:250;easing.type:Easing.OutCubic}}
  Behavior on scale{NumberAnimation{duration:320;easing.type:Easing.OutCubic}}
@@ -820,6 +831,15 @@ Item {
  Ink{visible:root.edgeEnabled;Layout.fillWidth:true;font.pixelSize:9*sourcePanel.u;color:root.audioFailed?"#ffad95":"#a3b0bf";text:root.audioFailed?"Audio monitor unavailable":root.glowActive?"Live speaker audio":"Waiting for playback"}
  Rectangle{Layout.fillWidth:true;Layout.preferredHeight:1;color:"#33434e5e"}
  Ink{Layout.fillWidth:true;text:"WIDGETS & PLAYER";font.pixelSize:9*sourcePanel.u;font.weight:Font.DemiBold;color:"#a3b0bf";topPadding:2*sourcePanel.u}
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"3D CoverFlow";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:root.coverFlowEnabled;onToggled:root.setCoverFlow(checked)}
+ }
+ Ink{Layout.fillWidth:true;text:root.coverFlowEnabled?"Perspective cards":"Flat album cards";font.pixelSize:9*sourcePanel.u;color:"#a3b0bf"}
+ RowLayout{Layout.fillWidth:true
+ Ink{Layout.fillWidth:true;text:"Immersive mode";font.pixelSize:11*sourcePanel.u}
+ GlassToggle{u:sourcePanel.u;checked:root.immersiveEnabled;onToggled:root.setImmersive(checked)}
+ }
  RowLayout{Layout.fillWidth:true
  Ink{Layout.fillWidth:true;text:"Mini player";font.pixelSize:11*sourcePanel.u}
  GlassToggle{u:sourcePanel.u;checked:root.miniPlayerEnabled;onToggled:root.setMiniPlayer(checked)}
