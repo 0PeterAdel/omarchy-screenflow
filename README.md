@@ -75,6 +75,8 @@ Remove the optional user keybind or browser bridge registration if you added the
 
 ## Features
 
+- Experimental Immersive backdrop: toggle in Appearance or press `Ctrl+I` while the overlay is open. Uses blurred artwork and adaptive colors inside ScreenFlow only; your wallpaper is unchanged. Disabled by default. Requires QtQuick.Effects; desktop visual validation is pending.
+
 - Optional compact Mini Player in Appearance settings: shows current artwork, title, progress and transport controls while the full overlay is closed. Disabled by default.
 
 ![Mini Player on Omarchy](docs/screenshots/mini-player.webp)
