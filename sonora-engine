@@ -15,4 +15,37 @@ if [[ -z "$engine" || ! -x "$engine" ]]; then
     *) printf 'Optional Sonora engine not configured. See README.\n' >&2; exit 1;;
   esac
 fi
+# GUI launches (no arguments) need the compositor, unlike CLI requests.
+# A user service may start before Omarchy imports its graphical environment.
+wayland_ready() {
+  local socket="${WAYLAND_DISPLAY:-}"
+  [[ -n "$socket" ]] || return 1
+  if [[ "$socket" != /* ]]; then
+    [[ -n "${XDG_RUNTIME_DIR:-}" ]] || return 1
+    socket="$XDG_RUNTIME_DIR/$socket"
+  fi
+  [[ -S "$socket" ]]
+}
+if [[ $# -eq 0 ]]; then
+  for ((attempt=0; attempt<30; attempt++)); do
+    if wayland_ready; then
+      exec "$engine"
+    fi
+    # Import only display variables; never evaluate systemctl output as shell.
+    if command -v systemctl >/dev/null 2>&1; then
+      while IFS= read -r line; do
+        case "$line" in
+          WAYLAND_DISPLAY=*) export WAYLAND_DISPLAY="${line#WAYLAND_DISPLAY=}" ;;
+          DISPLAY=*) export DISPLAY="${line#DISPLAY=}" ;;
+        esac
+      done < <(systemctl --user show-environment 2>/dev/null || true)
+    fi
+    if wayland_ready; then
+      exec "$engine"
+    fi
+    sleep 1
+  done
+  printf '%s\n' 'Sonora: graphical Wayland session not ready; retry after desktop startup.' >&2
+  exit 1
+fi
 exec "$engine" "$@"
