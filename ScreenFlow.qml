@@ -293,7 +293,7 @@ Item {
  function state():bool {return root.shown}
  function search(text:string):void {root.run(["search","--type","song","--limit","15","--",text])}
  function resultCount():int {return root.hits.length}
- function focusStatus():string {return JSON.stringify({follow:root.followQueue,key:root.playbackFocusKey,pending:root.playbackFocusPending,index:root.selected,currentIndex:root.tracks.findIndex(t=>root.isCurrent(t)),title:root.player?root.player.trackTitle:"",artist:root.player?root.player.trackArtist:""})}
+ function focusStatus():string {return JSON.stringify({nativeTrack:root.nativeTrackActive,web:root.webActive,engineReady:root.engineReady,shown:root.shown,follow:root.followQueue,key:root.playbackFocusKey,pending:root.playbackFocusPending,index:root.selected,currentIndex:root.tracks.findIndex(t=>root.isCurrent(t)),title:root.player?root.player.trackTitle:"",artist:root.player?root.player.trackArtist:""})}
  function setMiniPlayer(enabled:bool):void {root.setMiniPlayer(enabled)}
  function setCoverFlow(enabled:bool):void {root.setCoverFlow(enabled)}
  function coverFlowStatus():string {return JSON.stringify({enabled:root.coverFlowEnabled,visible:root.shown,selected:root.selected,cards:stage.coverStats()})}
