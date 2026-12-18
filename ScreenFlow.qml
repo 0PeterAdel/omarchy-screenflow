@@ -179,14 +179,40 @@ Item {
  property bool favoriteKnown: engineReady&&!webActive&&!!sonoraPlayer&&player===sonoraPlayer&&!!currentState.track&&!!currentState.track.id&&typeof currentState.liked==="boolean"&&currentState.track.title===player.trackTitle&&currentState.provider===sourceName
  property bool favoritePending:favoriteProc.running
  property string libraryAdapter:decodeURIComponent(Qt.resolvedUrl("sonora_library.py").toString().replace(/^file:\/\//,""))
- function refreshCurrent(){if(engineReady&&!webActive&&!currentProbe.running&&!favoritePending)currentProbe.running=true}
+ // Sonora may emit stale MPRIS property notifications. Its CLI state is authoritative.
+ property int transportRevision:0
+ property int currentProbeRevision:0
+ property bool nativeTransportRefreshPending:false
+ readonly property bool nativeTransportSelected:isNativeTransport(player)
+ readonly property bool nativeTransportBusy:nativeTransportSelected&&(nativeTransportWrite.running||nativeTransportRefreshPending)
+ onNativeTransportSelectedChanged:{if(nativeTransportSelected){currentState=({});Qt.callLater(refreshCurrent)}else nativeTransportRefreshPending=false}
+ function refreshCurrent(){if(engineReady&&!webActive&&!currentProbe.running&&!favoritePending&&!nativeTransportWrite.running){currentProbeRevision=transportRevision;currentProbe.running=true}}
+ function writeNativeTransport(action,value){
+   if(!nativeTransportSelected||nativeTransportBusy)return
+   transportRevision++;nativeTransportRefreshPending=true
+   nativeTransportWrite.command=[engine,"--json",action,value];nativeTransportWrite.running=true
+ }
+ Process{id:nativeTransportWrite;stdout:StdioCollector{};stderr:StdioCollector{id:nativeTransportErr}
+ onExited:(code,status)=>{
+   if(code!==0)root.message=nativeTransportErr.text.trim()||"Sonora transport update failed"
+   if(root.nativeTransportSelected)Qt.callLater(root.refreshCurrent)
+   else root.nativeTransportRefreshPending=false
+ }}
+
  function toggleFavorite(){
    if(!favoriteKnown||favoritePending||cmd.running||currentProbe.running)return
    favoriteProc.command=["/usr/bin/python3",libraryAdapter,"favorite",String(currentState.track.id),String(currentState.provider),currentState.liked?"off":"on"]
    favoriteProc.running=true
  }
  Process{id:currentProbe;command:[root.engine,"--json","current"];stdout:StdioCollector{id:currentOut}
- onExited:(code,status)=>{try{root.currentState=code===0?(JSON.parse(currentOut.text)||{}):({})}catch(e){root.currentState=({})}}
+ onExited:(code,status)=>{
+   if(root.currentProbeRevision!==root.transportRevision||nativeTransportWrite.running){
+     if(root.nativeTransportRefreshPending&&!nativeTransportWrite.running)Qt.callLater(root.refreshCurrent)
+     return
+   }
+   try{root.currentState=code===0?(JSON.parse(currentOut.text)||{}):({})}catch(e){root.currentState=({})}
+   root.nativeTransportRefreshPending=false
+ }
  }
  Process{id:favoriteProc;stdout:StdioCollector{id:favoriteOut}
  stderr:StdioCollector{id:favoriteErr}
@@ -333,7 +359,7 @@ Item {
  function engineStatus():bool {return root.engineAvailable}
  function engineReadyStatus():bool {return root.engineReady}
  function detectedPlayers():string {return JSON.stringify(root.playbackTargets)}
- function transportStatus():string {return JSON.stringify({source:root.playbackLabel,shuffle:root.shuffleAvailable?root.shuffleActive:null,repeat:root.repeatState,playing:!!root.player&&root.player.isPlaying})}
+ function transportStatus():string {return JSON.stringify({source:root.playbackLabel,shuffle:root.shuffleAvailable?root.shuffleActive:null,repeat:root.repeatState,playing:!!root.player&&root.player.isPlaying,native:root.nativeTransportSelected,pending:root.nativeTransportBusy})}
  function toggleShuffle():void {root.toggleShuffle()}
  function cycleRepeat():void {root.cycleRepeat()}
  function playbackCapabilities():string {let p=root.player;return JSON.stringify({source:root.playbackLabel,available:!!p,playPause:!!p&&p.canTogglePlaying,next:!!p&&p.canGoNext,previous:!!p&&p.canGoPrevious,seek:!!p&&p.canSeek,volume:!!p&&p.volumeSupported,shuffle:root.shuffleAvailable,repeat:root.repeatState!=="unavailable",raise:!!p&&p.canRaise})}
@@ -363,13 +389,15 @@ Item {
  function playPause(){if(player&&player.canTogglePlaying)player.togglePlaying();else if(!player&&tracks.length)pick(tracks[selected])}
  function nextTrack(){if(player&&player.canGoNext)player.next()}
  function previousTrack(){if(player&&player.canGoPrevious)player.previous()}
- function canShuffle(p){return !!p&&p.canControl&&p.shuffleSupported}
- function canRepeat(p){return !!p&&p.canControl&&p.loopSupported}
- function repeatMode(p){if(!canRepeat(p))return "unavailable";if(p.loopState===MprisLoopState.Playlist)return "all";if(p.loopState===MprisLoopState.Track)return "one";if(p.loopState===MprisLoopState.None)return "off";return "unavailable"}
- function toggleShuffle(){let p=player;if(canShuffle(p))p.shuffle=!p.shuffle}
- function cycleRepeat(){let p=player;let mode=repeatMode(p);if(mode==="off")p.loopState=MprisLoopState.Playlist;else if(mode==="all")p.loopState=MprisLoopState.Track;else if(mode==="one")p.loopState=MprisLoopState.None}
+ function isNativeTransport(p){return !!p&&p===sonoraPlayer&&engineReady}
+ function canShuffle(p){return !!p&&p.canControl&&(isNativeTransport(p)?typeof currentState.shuffle==="boolean":p.shuffleSupported)}
+ function canRepeat(p){return !!p&&p.canControl&&(isNativeTransport(p)?["off","all","one"].includes(currentState.repeat):p.loopSupported)}
+ function repeatMode(p){if(!canRepeat(p))return "unavailable";if(isNativeTransport(p))return currentState.repeat;if(p.loopState===MprisLoopState.Playlist)return "all";if(p.loopState===MprisLoopState.Track)return "one";if(p.loopState===MprisLoopState.None)return "off";return "unavailable"}
+ function shuffleMode(p){return canShuffle(p)&&(isNativeTransport(p)?currentState.shuffle:p.shuffle)}
+ function toggleShuffle(){let p=player;if(!canShuffle(p)||nativeTransportBusy)return;if(isNativeTransport(p))writeNativeTransport("shuffle",shuffleMode(p)?"off":"on");else p.shuffle=!p.shuffle}
+ function cycleRepeat(){let p=player;let mode=repeatMode(p);if(mode==="unavailable"||nativeTransportBusy)return;let next=mode==="off"?"all":mode==="all"?"one":"off";if(isNativeTransport(p))writeNativeTransport("repeat",next);else p.loopState=next==="all"?MprisLoopState.Playlist:next==="one"?MprisLoopState.Track:MprisLoopState.None}
  readonly property bool shuffleAvailable:canShuffle(player)
- readonly property bool shuffleActive:shuffleAvailable&&player.shuffle
+ readonly property bool shuffleActive:shuffleMode(player)
  readonly property string repeatState:repeatMode(player)
  function seekBy(n){if(player&&player.canSeek)player.position=Math.max(0,Math.min(player.length,player.position+n))}
  function volumeBy(n){if(player&&player.volumeSupported)player.volume=Math.max(0,Math.min(1,player.volume+n))}
@@ -716,11 +744,11 @@ Item {
  EdgeGlow{anchors.fill:parent;cornerRadius:playerBar.radius;active:root.lights("player");level:root.glowLevel*root.edgeStrength;colorTone:root.edgeColor}
  RowLayout{anchors.fill:parent;anchors.leftMargin:7*stage.u;anchors.rightMargin:7*stage.u;anchors.topMargin:4*stage.u;anchors.bottomMargin:4*stage.u;spacing:1
  Tool{iconSource:root.brandIcon(root.webActive?root.playbackLabel:root.sourceName,root.webActive&&root.player?root.player.desktopEntry:"");hint:"Playback source · "+root.playbackLabel;onClicked:root.sourceMenu=!root.sourceMenu}
- Tool{glyph:"shuffle";enabled:root.shuffleAvailable;transportActive:root.shuffleActive;hint:!enabled?"Shuffle unavailable for this player":root.shuffleActive?"Shuffle on · click to turn off":"Shuffle off · click to turn on";Accessible.name:hint;onClicked:root.toggleShuffle()}
+ Tool{glyph:"shuffle";enabled:root.shuffleAvailable&&!root.nativeTransportBusy;transportActive:root.shuffleActive;hint:root.nativeTransportBusy?"Updating Sonora…":!enabled?"Shuffle unavailable for this player":root.shuffleActive?"Shuffle on · click to turn off":"Shuffle off · click to turn on";Accessible.name:hint;onClicked:root.toggleShuffle()}
  Tool{glyph:"prev";enabled:!!root.player&&root.player.canGoPrevious;onClicked:root.previousTrack()}
  Tool{glyph:root.player&&root.player.isPlaying?"pause":"play";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.playPause()}
  Tool{glyph:"next";enabled:!!root.player&&root.player.canGoNext;onClicked:root.nextTrack()}
- Tool{glyph:root.repeatState==="one"?"repeat-one":"repeat";enabled:root.repeatState!=="unavailable";transportActive:enabled&&root.repeatState!=="off";hint:!enabled?"Repeat unavailable for this player":root.repeatState==="one"?"Repeat one · click to turn off":root.repeatState==="all"?"Repeat all · click for repeat one":"Repeat off · click for repeat all";Accessible.name:hint;onClicked:root.cycleRepeat()}
+ Tool{glyph:root.repeatState==="one"?"repeat-one":"repeat";enabled:root.repeatState!=="unavailable"&&!root.nativeTransportBusy;transportActive:root.repeatState!=="unavailable"&&root.repeatState!=="off";hint:root.nativeTransportBusy?"Updating Sonora…":!enabled?"Repeat unavailable for this player":root.repeatState==="one"?"Repeat one · click to turn off":root.repeatState==="all"?"Repeat all · click for repeat one":"Repeat off · click for repeat all";Accessible.name:hint;onClicked:root.cycleRepeat()}
  AlbumArt{Layout.preferredWidth:32*stage.u;Layout.preferredHeight:32*stage.u;url:root.player?root.player.trackArtUrl:""}
  ColumnLayout{Layout.fillWidth:true;Layout.preferredHeight:32*stage.u;spacing:0
  Ink{Layout.fillWidth:true;text:root.player&&root.player.trackTitle?root.player.trackTitle:"Nothing playing";font.bold:true;font.pixelSize:11*stage.u}
