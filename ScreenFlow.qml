@@ -164,6 +164,7 @@ Item {
  }
  Timer{interval:350;repeat:true;running:true;triggeredOnStart:true;onTriggered:root.observePlayers()}
  property var player:playbackMode==="web"?webPlayer:playbackMode==="sonora"?sonoraPlayer:playbackMode==="auto"?(playingCandidate||Mpris.players.values.find(p=>p.canControl&&p.dbusName===lastPlaying)||sonoraPlayer||webPlayers.find(p=>p.trackTitle)||webPlayers[0]||null):webPlayers.find(p=>p.dbusName===playbackMode)||null
+ readonly property bool nativeTrackActive:!!sonoraPlayer&&player===sonoraPlayer&&!!player.trackTitle
  property bool webActive:playbackMode==="web"||(playbackMode!=="auto"&&playbackMode!=="sonora")||!!player&&(!engineAvailable||player!==sonoraPlayer)
  property string playbackLabel:webActive?externalLabel(player):engineAvailable||sonoraPlayer?"Sonora":"No active player"
  property var webTrack:webActive&&player&&player.trackTitle?({id:"external-"+String(player.uniqueId),title:player.trackTitle,by:player.trackArtist,cover:player.trackArtUrl}):null
@@ -427,9 +428,21 @@ Item {
  function requestPlaybackFocus(){playbackFocusPending=true;Qt.callLater(root.syncPlaybackFocus)}
  // Keep the focus request pending until the asynchronously refreshed queue contains the current track.
  function syncPlaybackFocus(){if(!followQueue||!playbackFocusPending||!playbackFocusKey)return;const i=tracks.findIndex(t=>isCurrent(t));if(i<0)return;selected=i;playbackFocusPending=false}
+ // The overlay can be closed while a track is started from Sonora itself.
+ // An explicit library/search view remains browsable while the overlay is open.
+ function showSonoraQueue(){
+   if(!nativeTrackActive)return
+   homeMode=false;searchMode=false
+   requestPlaybackFocus()
+ }
+ function focusOnOpen(){
+   if(nativeTrackActive)showSonoraQueue()
+   else requestPlaybackFocus()
+ }
+ onNativeTrackActiveChanged:if(nativeTrackActive&&shown)showSonoraQueue()
  onPlaybackFocusKeyChanged:requestPlaybackFocus()
  onFollowQueueChanged:if(followQueue)requestPlaybackFocus()
- onShownChanged:if(shown)requestPlaybackFocus()
+ onShownChanged:if(shown)focusOnOpen()
  onTracksChanged:Qt.callLater(()=>{if(root.selected>=root.tracks.length)root.selected=0;root.syncPlaybackFocus()})
  component Ink:Text{textFormat:Text.PlainText;color:"#f4efed";font.family:"sans-serif";elide:Text.ElideRight}
  component Glass:Rectangle{id:glass;radius:18;color:"#a3222022";border.width:1;border.color:"#3bffffff";gradient:Gradient{GradientStop{position:0;color:Qt.lighter(glass.color,1.38)} GradientStop{position:.45;color:glass.color} GradientStop{position:1;color:Qt.darker(glass.color,1.12)}}}
