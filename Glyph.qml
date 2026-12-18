@@ -21,7 +21,7 @@ Canvas {
  else if(glyph==="tidal"){for(let p of [[6,6],[12,6],[18,6],[12,12],[12,18]])poly([p[0],p[1]-3,p[0]+3,p[1],p[0],p[1]+3,p[0]-3,p[1]])}
  else if(glyph==="deezer"){for(let i=0;i<5;i++)c.fillRect(3+i*4,18-[7,12,15,10,13][i],2.5,[7,12,15,10,13][i])}
  else if(glyph==="shuffle"){line([3,6,7,6,17,18,21,18]);line([17,14,21,18,17,22]);line([3,18,7,18,10,14]);line([13,10,17,6,21,6]);line([17,2,21,6,17,10])}
- else if(glyph==="repeat"){line([4,10,4,6,19,6,19,9]);line([16,3,19,6,22,3]);line([20,14,20,18,5,18,5,15]);line([2,21,5,18,8,21])}
+ else if(glyph==="repeat"||glyph==="repeat-one"){line([4,10,4,6,19,6,19,9]);line([16,3,19,6,22,3]);line([20,14,20,18,5,18,5,15]);line([2,21,5,18,8,21]);if(glyph==="repeat-one"){line([10,11,12,9,12,15]);line([10,15,14,15])}}
  else if(glyph==="lyrics"){line([4,5,20,5,20,17,10,17,6,21,6,17,4,17,4,5]);line([8,9,16,9]);line([8,13,14,13])}
  else if(glyph==="more"){dot(5,12,1.4);dot(12,12,1.4);dot(19,12,1.4)}
  else if(glyph==="close"){line([6,6,18,18]);line([18,6,6,18])}
