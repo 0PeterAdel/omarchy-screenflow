@@ -192,7 +192,8 @@ Item {
    transportRevision++;nativeTransportRefreshPending=true
    nativeTransportWrite.command=[engine,"--json",action,value];nativeTransportWrite.running=true
  }
- Process{id:nativeTransportWrite;stdout:StdioCollector{};stderr:StdioCollector{id:nativeTransportErr}
+ Process{id:nativeTransportWrite;stdout:StdioCollector{}
+ stderr:StdioCollector{id:nativeTransportErr}
  onExited:(code,status)=>{
    if(code!==0)root.message=nativeTransportErr.text.trim()||"Sonora transport update failed"
    if(root.nativeTransportSelected)Qt.callLater(root.refreshCurrent)
