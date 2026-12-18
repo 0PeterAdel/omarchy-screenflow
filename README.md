@@ -114,6 +114,14 @@ printf '%s\n' '/absolute/path/to/sonora.AppImage' > ~/.config/screenflow/sonora-
 
 Replace the example path with the actual executable path. No binary, account, cookies or credentials are bundled. The original engine is GPL-3.0-or-later; see upstream source and notices. ScreenFlow is GPL-3.0.
 
+### Sonora startup and reopening
+
+Use **Music sources → Open Sonora** to open or reopen the optional player. ScreenFlow's `sonora-engine` launcher waits for a live Wayland socket before launching the GUI, including when a user service starts before Omarchy has imported the display environment. It fails with a diagnostic if the graphical session is still unavailable after approximately 30 seconds; CLI requests such as `--json current` remain immediate.
+
+ScreenFlow does not install a systemd service. If you maintain your own Sonora user service, point its `ExecStart` at the installed plugin's `sonora-engine` launcher rather than launching the raw Sonora binary. Keep its restart policy and graphical-session lifecycle under your control. Avoid starting a second Sonora autostart entry.
+
+If Sonora was already launched without a display before this update, reopening may still fail because the existing single instance has no window. Close that instance normally (or restart your own Sonora user service after the desktop is ready), then reopen it. ScreenFlow does not terminate running music players automatically.
+
 ## Optional Firefox queue bridge
 
 Run `python3 ~/.config/omarchy/plugins/io.github.0peteradel.screenflow/setup-browser.py`, then load the browser-bridge/extension/manifest.json from that folder using Firefox about:debugging > This Firefox > Load Temporary Add-on. Refresh YouTube Music. This unsigned extension is temporary. It reads visible YouTube Music queue metadata and accepts guarded row-selection messages through a local native host. It does not read cookies or transmit data to a server. Full live queue is not verified yet. MPRIS alone only guarantees current-track metadata.
