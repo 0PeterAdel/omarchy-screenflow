@@ -167,7 +167,7 @@ Item {
  readonly property bool nativeTrackActive:!!sonoraPlayer&&player===sonoraPlayer&&!!player.trackTitle
  property bool webActive:playbackMode==="web"||(playbackMode!=="auto"&&playbackMode!=="sonora")||!!player&&(!engineAvailable||player!==sonoraPlayer)
  property string playbackLabel:webActive?externalLabel(player):engineAvailable||sonoraPlayer?"Sonora":"No active player"
- property var webTrack:webActive&&player&&player.trackTitle?({id:"external-"+String(player.uniqueId),title:player.trackTitle,by:player.trackArtist,cover:player.trackArtUrl}):null
+ property var webTrack:webActive&&player&&player.trackTitle?({id:"external-"+String(player.uniqueId),title:player.trackTitle,by:webQueue.nowPlaying?.artist||player.trackArtist,album:webQueue.nowPlaying?.album||"",cover:webQueue.nowPlaying?.cover||player.trackArtUrl}):null
  property var playbackTargets:[{mode:"auto",title:"Automatic",available:true,detail:playbackLabel,color:"#77747e"},{mode:"sonora",title:"Sonora",available:!!sonoraPlayer,detail:sonoraPlayer&&sonoraPlayer.isPlaying?"Playing":"Built-in player",color:"#77747e"}].concat(webPlayers.map(p=>({mode:p.dbusName,title:externalLabel(p),desktopEntry:p.desktopEntry||"",available:true,detail:p.isPlaying?"Playing":p.trackTitle?"Ready":"Connected",color:sessionColor(p)})))
  function selectPlayback(mode){
    if(mode!=="auto"&&mode!=="sonora"&&mode!=="web"&&!webPlayers.some(p=>p.dbusName===mode))return
@@ -446,15 +446,17 @@ Item {
  property string queueBridge:decodeURIComponent(Qt.resolvedUrl("browser-bridge/native_host.py").toString().replace(/^file:\/\//,""))
  property var webQueue:({})
  property bool webQueueReady:webActive&&playbackLabel==="YouTube Music Web"&&!!player&&String(webQueue.current||"").trim().toLowerCase()===String(player.trackTitle||"").trim().toLowerCase()&&Array.isArray(webQueue.tracks)&&webQueue.tracks.length>0
+ property var webPlaylist:webActive&&playbackLabel==="YouTube Music Web"&&webQueue.playlist&&String(webQueue.current||"").trim().toLowerCase()===String(player?.trackTitle||"").trim().toLowerCase()?webQueue.playlist:null
  property var webTracks:webQueueReady?webQueue.tracks:(webTrack?[webTrack]:[])
  Process{id:webQueueRead;stdout:StdioCollector{id:wqr}
- onExited:(code,status)=>{try{let v=code===0?JSON.parse(wqr.text):({});if(JSON.stringify(v.tracks)!==JSON.stringify(root.webQueue.tracks)||v.current!==root.webQueue.current||v.token!==root.webQueue.token)root.webQueue=v}catch(e){root.webQueue=({})}}
+ onExited:(code,status)=>{try{let v=code===0?JSON.parse(wqr.text):({});if(JSON.stringify(v)!==JSON.stringify(root.webQueue))root.webQueue=v}catch(e){root.webQueue=({})}}
  }
  Timer{interval:1600;repeat:true;triggeredOnStart:true;running:root.shown&&root.webActive&&root.playbackLabel==="YouTube Music Web";onTriggered:{if(!webQueueRead.running&&root.player){webQueueRead.command=[root.queueBridge,"read",root.player.trackTitle];webQueueRead.running=true}}}
  Process{id:webQueueSelect;stdout:StdioCollector{} onExited:(code,status)=>{if(code!==0)root.message="Web queue changed; try again"}}
  property var tracks:webActive?webTracks:homeMode?homeTracks:searchMode&&hits.length?hits:(queueData.current?[queueData.current.track].concat(queueData.upcoming.map(x=>x.track)):queueData.upcoming.map(x=>x.track))
  property string sourceName:(providers.find(p=>p.current)||{slug:"youtube"}).slug
  function artist(t){return t?(t.by||(t.artists||[]).join(", ")||""):""}
+ function trackSubtitle(t){if(!t)return "";let parts=[];let by=artist(t),album=String(t.album||"").trim(),duration=String(t.duration||"").trim();if(by)parts.push(by);if(album&&album.toLowerCase()!==by.toLowerCase())parts.push(album);if(duration)parts.push(duration);return parts.join(" · ")}
  function fallbackArt(t){return !webActive&&sourceName==="youtube"&&t&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/hqdefault.jpg":""}
  function art(t){return !t?"":t.kind==="playlist"&&!t.cover?String(Qt.resolvedUrl("assets/icons/playlist.svg")):t.cover?t.cover:isCurrent(t)&&player.trackArtUrl?player.trackArtUrl:sourceName==="youtube"&&t.kind==="song"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||"")?"https://i.ytimg.com/vi/"+t.id+"/hqdefault.jpg":""}
  function pick(t){if(!t)return;if(!webActive&&t.provider&&t.provider!==sourceName){message="Music source changed; refresh";return}if(webActive){if(webQueueReady&&t.index!==undefined&&!webQueueSelect.running){if(t.current||t.title===player.trackTitle){if(!player.isPlaying&&player.canTogglePlaying)player.togglePlaying()}else{webQueueSelect.command=[queueBridge,"select",webQueue.token,String(t.index),t.title,webQueue.current];webQueueSelect.running=true}}else if(!webQueueReady&&player&&!player.isPlaying&&player.canTogglePlaying)player.togglePlaying();return}if(t.link)run(["play",t.link]);else if(sourceName==="youtube"&&/^[A-Za-z0-9_-]{11}$/.test(t.id||""))run(["play","https://music.youtube.com/watch?v="+t.id]);else run(["play","--search",t.title+" "+artist(t)])}
@@ -631,11 +633,11 @@ Item {
  RowLayout{Layout.fillWidth:true;spacing:5*stage.u
  AlbumArt{Layout.preferredWidth:27*stage.u;Layout.preferredHeight:27*stage.u;url:root.art(root.paletteTrack)|| (root.player?root.player.trackArtUrl:"")}
  ColumnLayout{Layout.fillWidth:true;spacing:1
- Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?"Up Next":"Now playing"):root.homeMode?(root.homeSection==="playlists"?"Your playlists":root.homeSection==="recent"?"Recently played":"Suggested tracks"):root.searchMode&&root.hits.length?"Search results":"Continue Playing";font.bold:true;font.pixelSize:11.5*stage.u}
- Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?root.playbackLabel+" - Live queue":root.playbackLabel):root.homeMode?root.label(root.sourceName):root.searchMode&&root.hits.length?root.label(root.sourceName):"Your listening queue";font.pixelSize:9.5*stage.u;color:"#baffffff"}
+ Ink{Layout.fillWidth:true;text:root.webActive?(root.webPlaylist&&root.webPlaylist.title?root.webPlaylist.title:root.webQueueReady?"Up Next":"Now playing"):root.homeMode?(root.homeSection==="playlists"?"Your playlists":root.homeSection==="recent"?"Recently played":"Suggested tracks"):root.searchMode&&root.hits.length?"Search results":"Continue Playing";font.bold:true;font.pixelSize:11.5*stage.u}
+ Ink{Layout.fillWidth:true;text:root.webActive?(root.webQueueReady?root.playbackLabel+" · "+(root.webPlaylist?(root.webPlaylist.kind==="album"?"Album":root.webPlaylist.kind==="mix"?"Mix":"Playlist"):"Live queue")+(root.webPlaylist&&root.webPlaylist.owner?" · "+root.webPlaylist.owner:"")+(root.webPlaylist&&root.webPlaylist.trackCount?" · "+root.webPlaylist.trackCount+" tracks":""):root.playbackLabel):root.homeMode?root.label(root.sourceName):root.searchMode&&root.hits.length?root.label(root.sourceName):"Your listening queue";font.pixelSize:9.5*stage.u;color:"#baffffff"}
  }
  Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;glyph:root.player&&root.player.isPlaying?"pause":"play";hint:"Play / Pause";enabled:!!root.player&&root.player.canTogglePlaying;onClicked:root.playPause()}
- Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;text:"↻";hint:root.homeMode?"Refresh library":"Refresh Sonora queue";enabled:root.engineReady&&!root.webActive;onClicked:{if(root.homeMode){root.homeRetries=0;root.loadHome()}else if(!qp.running)qp.running=true}}
+ Tool{Layout.preferredWidth:22*stage.u;Layout.preferredHeight:26*stage.u;text:"↻";hint:root.webActive?"Refresh YouTube Music queue":root.homeMode?"Refresh library":"Refresh Sonora queue";enabled:root.webActive||root.engineReady;onClicked:{if(root.webActive){root.webQueue=({});if(!webQueueRead.running&&root.player){webQueueRead.command=[root.queueBridge,"read",root.player.trackTitle];webQueueRead.running=true}}else if(root.homeMode){root.homeRetries=0;root.loadHome()}else if(!qp.running)qp.running=true}}
  }
  RowLayout{visible:root.homeMode&&!root.webActive;Layout.fillWidth:true;spacing:2*stage.u
  Repeater{model:[{k:"suggested",t:"Suggested"},{k:"playlists",t:"Playlists"},{k:"recent",t:"Recent"}]
@@ -666,7 +668,7 @@ Item {
  AlbumArt{Layout.preferredWidth:(railRow.current?35:27)*stage.u;Layout.preferredHeight:(railRow.current?35:27)*stage.u;radius:5*stage.u;url:root.art(modelData);fallback:root.fallbackArt(modelData)}
  ColumnLayout{Layout.fillWidth:true;spacing:1*stage.u
  Ink{Layout.fillWidth:true;text:modelData.title||"Unknown";font.weight:railRow.current?Font.DemiBold:Font.Medium;font.pixelSize:11.5*stage.u;color:railRow.current?Qt.lighter(root.edgeColor,1.4):"#f5f2f0";style:Text.Outline;styleColor:"#58000000"}
- Ink{Layout.fillWidth:true;text:root.artist(modelData);font.pixelSize:9.5*stage.u;color:"#bcffffff";style:Text.Outline;styleColor:"#44000000"}
+ Ink{Layout.fillWidth:true;text:root.trackSubtitle(modelData);font.pixelSize:9.5*stage.u;color:"#bcffffff";style:Text.Outline;styleColor:"#44000000"}
  }
  Row{visible:railRow.current&&!!root.player&&root.player.isPlaying;spacing:2*stage.u;Layout.preferredWidth:15*stage.u;Layout.preferredHeight:13*stage.u
  Repeater{model:3;delegate:Rectangle{required property int index;width:2.5*stage.u;radius:1.25*stage.u;color:root.edgeColor;anchors.verticalCenter:parent.verticalCenter;height:(3+Math.min(10,root.glowLevel*11*(1-index*.13)))*stage.u;Behavior on height{NumberAnimation{duration:90}}}}

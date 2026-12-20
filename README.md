@@ -124,7 +124,7 @@ If Sonora was already launched without a display before this update, reopening m
 
 ## Optional Firefox queue bridge
 
-Run `python3 ~/.config/omarchy/plugins/io.github.0peteradel.screenflow/setup-browser.py`, then load the browser-bridge/extension/manifest.json from that folder using Firefox about:debugging > This Firefox > Load Temporary Add-on. Refresh YouTube Music. This unsigned extension is temporary. It reads visible YouTube Music queue metadata and accepts guarded row-selection messages through a local native host. It does not read cookies or transmit data to a server. Full live queue is not verified yet. MPRIS alone only guarantees current-track metadata.
+Run `python3 ~/.config/omarchy/plugins/io.github.0peteradel.screenflow/setup-browser.py`, then load `browser-bridge/extension/manifest.json` from that folder using Firefox `about:debugging` → This Firefox → Load Temporary Add-on. Refresh YouTube Music. The bridge reads the visible player queue plus the active page’s playlist/album/mix context (ID, title, owner and track count when exposed), current track metadata, artwork, video IDs and durations. ScreenFlow shows the detected collection in the queue panel and includes available album/duration details on track rows. Queue rows are limited to items currently exposed by YouTube Music’s page; a virtualised playlist may not expose its entire library at once. The bridge accepts guarded row-selection messages through a local native host. It does not read cookies, access account credentials or transmit data to a server. MPRIS remains the playback fallback when the optional bridge is not installed.
 
 ## Frosted glass
 
