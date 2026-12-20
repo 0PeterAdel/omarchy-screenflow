@@ -21,6 +21,10 @@ jobs:
           node-version: '22'
       - name: CoverFlow regression tests
         run: node --test tests/*.test.cjs
+      - name: Validate YouTube Music browser bridge
+        run: |
+          node --test tests/youtube-music-bridge.test.cjs
+          python3 browser-bridge/native_host.py --self-test
       - name: Validate plugin manifest and Python helpers
         run: |
           python3 - <<'PY'
